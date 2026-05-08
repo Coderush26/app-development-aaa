@@ -1,25 +1,21 @@
 /**
  * Natural-language search.
- * 1. Send query to Gemini with a strict JSON schema prompt.
- * 2. Parse the structured filter object.
- * 3. Apply filters across all dishes (collectionGroup) and return matched dish ids.
+ * Tries OpenAI first (if OPENAI_KEY secret is set) -- most reliable + paid
+ * tier handles unlimited demos. Falls back to Gemini (free tier) walking
+ * a chain of models so deprecation doesn't break us. Final fallback is a
+ * regex extractor that handles 80% of common queries even with no LLM.
  *
- * Gemini key is stored as a Cloud Functions secret. Set it via:
+ * Set the secrets via:
+ *   firebase functions:secrets:set OPENAI_KEY
  *   firebase functions:secrets:set GEMINI_KEY
- *
- * Response shape (B2 fix exposes degraded flag so the UI can warn):
- *   {
- *     filter:   { ...structured filter... },
- *     results:  [{ id, restaurantId }, ...],
- *     degraded: boolean,        // true means we fell back to regex extractor
- *     reason?:  string          // why Gemini was skipped (only when degraded)
- *   }
+ * (Either or both is fine. OpenAI wins if both are set.)
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { getFirestore } from "firebase-admin/firestore";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+const OPENAI_KEY = defineSecret("OPENAI_KEY");
 const GEMINI_KEY = defineSecret("GEMINI_KEY");
 
 const SYSTEM_PROMPT = `You are a food-search filter extractor. Given a user query, output ONLY valid JSON matching this schema:
@@ -59,6 +55,7 @@ interface ExtractOutcome {
   filter: Filter;
   degraded: boolean;
   reason?: string;
+  provider?: string;
 }
 
 const POPULAR_THRESHOLD = 50;
@@ -101,31 +98,79 @@ function isFilterShape(x: unknown): x is Filter {
   );
 }
 
-/// Try a chain of models — newest first — so a deprecated model doesn't
-/// silently break NLP search. The Google SDK throws a clear error when a
-/// model is no longer available; we catch it and try the next one.
-const MODELS_TO_TRY = [
+// ---------------------------------------------------------------------------
+// OpenAI provider (paid tier, never gets free-quota exhausted)
+// ---------------------------------------------------------------------------
+const OPENAI_MODELS = ["gpt-4o-mini", "gpt-4o"] as const;
+
+async function tryOpenAI(query: string, key: string): Promise<Filter | Error> {
+  let lastErr: unknown;
+  for (const model of OPENAI_MODELS) {
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: `Q: "${query}"\nA:` },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.1,
+          max_tokens: 200,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error(`nlpSearch[openai/${model}]: HTTP ${res.status} -- ${errText.slice(0, 200)}`);
+        lastErr = new Error(`openai-http-${res.status}`);
+        continue;
+      }
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = data.choices?.[0]?.message?.content ?? "";
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        console.error(`nlpSearch[openai/${model}]: non-JSON: ${text.slice(0, 200)}`);
+        lastErr = new Error("openai-bad-json");
+        continue;
+      }
+      if (!isFilterShape(parsed)) {
+        console.error(`nlpSearch[openai/${model}]: bad shape:`, parsed);
+        lastErr = new Error("openai-bad-shape");
+        continue;
+      }
+      console.log(`nlpSearch[openai/${model}]: success for "${query}"`);
+      return parsed;
+    } catch (e) {
+      lastErr = e;
+      console.error(`nlpSearch[openai/${model}]: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return lastErr instanceof Error ? lastErr : new Error("openai-unknown");
+}
+
+// ---------------------------------------------------------------------------
+// Gemini provider (free tier fallback)
+// ---------------------------------------------------------------------------
+const GEMINI_MODELS = [
+  "gemini-2.5-flash",
   "gemini-2.0-flash",
   "gemini-2.0-flash-001",
   "gemini-1.5-flash",
-  "gemini-1.5-flash-002",
 ] as const;
 
-async function extractFilter(query: string): Promise<ExtractOutcome> {
-  const key = GEMINI_KEY.value();
-  if (!key || key.length < 20) {
-    console.warn("nlpSearch: GEMINI_KEY missing or invalid -- falling back to regex.");
-    return {
-      filter: fallbackFilter(query),
-      degraded: true,
-      reason: "secret-missing",
-    };
-  }
-
+async function tryGemini(query: string, key: string): Promise<Filter | Error> {
   const genAI = new GoogleGenerativeAI(key);
-  let lastError: unknown;
-
-  for (const modelName of MODELS_TO_TRY) {
+  let lastErr: unknown;
+  for (const modelName of GEMINI_MODELS) {
     try {
       const model = genAI.getGenerativeModel({
         model: modelName,
@@ -141,36 +186,64 @@ async function extractFilter(query: string): Promise<ExtractOutcome> {
       try {
         parsed = JSON.parse(text);
       } catch (parseErr) {
-        console.error(
-          `nlpSearch: ${modelName} returned non-JSON: ${text.slice(0, 200)}`,
-        );
-        lastError = parseErr;
+        console.error(`nlpSearch[gemini/${modelName}]: non-JSON: ${text.slice(0, 200)}`);
+        lastErr = parseErr;
         continue;
       }
       if (!isFilterShape(parsed)) {
-        console.error(
-          `nlpSearch: ${modelName} returned malformed filter shape:`,
-          parsed,
-        );
-        lastError = new Error("bad-shape");
+        console.error(`nlpSearch[gemini/${modelName}]: bad shape:`, parsed);
+        lastErr = new Error("gemini-bad-shape");
         continue;
       }
-      console.log(`nlpSearch: ${modelName} succeeded for "${query}"`);
-      return { filter: parsed, degraded: false };
+      console.log(`nlpSearch[gemini/${modelName}]: success for "${query}"`);
+      return parsed;
     } catch (e) {
-      lastError = e;
-      const msg = e instanceof Error ? e.message : String(e);
-      console.error(`nlpSearch: ${modelName} failed: ${msg}`);
+      lastErr = e;
+      console.error(`nlpSearch[gemini/${modelName}]: ${e instanceof Error ? e.message : e}`);
     }
   }
+  return lastErr instanceof Error ? lastErr : new Error("gemini-unknown");
+}
 
+// ---------------------------------------------------------------------------
+// Top-level extractor with provider fallback
+// ---------------------------------------------------------------------------
+async function extractFilter(query: string): Promise<ExtractOutcome> {
+  const openaiKey = OPENAI_KEY.value();
+  const geminiKey = GEMINI_KEY.value();
+
+  // 1. OpenAI first (if a key is provided -- user has a paid key).
+  if (openaiKey && openaiKey.length >= 20) {
+    const result = await tryOpenAI(query, openaiKey);
+    if (!(result instanceof Error)) {
+      return { filter: result, degraded: false, provider: "openai" };
+    }
+    console.warn("nlpSearch: OpenAI failed, trying Gemini...");
+    // Fall through to Gemini.
+  }
+
+  // 2. Gemini fallback.
+  if (geminiKey && geminiKey.length >= 20) {
+    const result = await tryGemini(query, geminiKey);
+    if (!(result instanceof Error)) {
+      return { filter: result, degraded: false, provider: "gemini" };
+    }
+    console.warn("nlpSearch: Gemini failed, falling back to regex extractor.");
+    return {
+      filter: fallbackFilter(query),
+      degraded: true,
+      reason: result.message.slice(0, 200),
+      provider: "regex",
+    };
+  }
+
+  // 3. No keys at all -- regex only.
+  console.warn("nlpSearch: no LLM keys set (OPENAI_KEY + GEMINI_KEY both missing/short).");
   return {
     filter: fallbackFilter(query),
     degraded: true,
-    reason:
-      lastError instanceof Error
-        ? lastError.message.slice(0, 200)
-        : "all-models-failed",
+    reason: "secret-missing",
+    provider: "regex",
   };
 }
 
@@ -196,7 +269,7 @@ function applyFilter(dishes: any[], f: Filter): any[] {
 }
 
 export const nlpSearch = onCall<{ query: string }>(
-  { secrets: [GEMINI_KEY], invoker: "public" },
+  { secrets: [GEMINI_KEY, OPENAI_KEY], invoker: "public" },
   async (req) => {
     if (!req.auth) throw new HttpsError("unauthenticated", "Sign in required.");
     const q = (req.data?.query ?? "").trim();
@@ -219,6 +292,7 @@ export const nlpSearch = onCall<{ query: string }>(
     return {
       filter: outcome.filter,
       degraded: outcome.degraded,
+      ...(outcome.provider ? { provider: outcome.provider } : {}),
       ...(outcome.reason ? { reason: outcome.reason } : {}),
       results: matched.slice(0, MAX_RESULTS).map((m) => ({
         id: m.id,

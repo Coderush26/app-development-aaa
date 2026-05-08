@@ -184,7 +184,8 @@ class _Row extends StatelessWidget {
             ],
           ),
         ),
-        ?trailing,
+        // ignore: use_null_aware_elements
+        if (trailing != null) trailing!,
       ],
     );
   }

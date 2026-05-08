@@ -39,6 +39,11 @@ service cloud.firestore {
       }
     }
 
+    // Collection group query support for dishes (used by discovery feed)
+    match /{path=**}/dishes/{did} {
+      allow read: if isSignedIn();
+    }
+
     // -------- couriers (seed data) --------
     match /couriers/{cid} {
       allow read: if isSignedIn();

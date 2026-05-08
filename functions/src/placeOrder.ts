@@ -16,7 +16,7 @@ const SERVICE_PCT = 0.05;
 const MAX_ITEMS = 50;
 const MAX_QTY_PER_ITEM = 100;
 
-export const placeOrder = onCall<PlaceIn>(async (req) => {
+export const placeOrder = onCall<PlaceIn>({ invoker: "public" }, async (req) => {
   const { uid, user } = await requireCustomer(req.auth?.uid);
   const { restaurantId, items, dropoff } = req.data ?? ({} as PlaceIn);
 

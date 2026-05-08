@@ -4,7 +4,7 @@ import { requireUser } from "./utils/auth";
 
 const CANCELABLE = new Set(["pending", "confirmed", "preparing", "ready"]);
 
-export const cancelOrder = onCall<{ orderId: string }>(async (req) => {
+export const cancelOrder = onCall<{ orderId: string }>({ invoker: "public" }, async (req) => {
   const { orderId } = req.data ?? ({} as any);
   if (!orderId) throw new HttpsError("invalid-argument", "Missing orderId.");
 

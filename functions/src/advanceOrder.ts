@@ -4,7 +4,7 @@ import { requireOwner } from "./utils/auth";
 
 const FLOW = ["pending", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
 
-export const advanceOrder = onCall<{ orderId: string }>(async (req) => {
+export const advanceOrder = onCall<{ orderId: string }>({ invoker: "public" }, async (req) => {
   const { orderId } = req.data ?? ({} as any);
   if (!orderId) throw new HttpsError("invalid-argument", "Missing orderId.");
 

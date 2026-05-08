@@ -154,7 +154,7 @@ function applyFilter(dishes: any[], f: Filter): any[] {
 }
 
 export const nlpSearch = onCall<{ query: string }>(
-  { secrets: [GEMINI_KEY] },
+  { secrets: [GEMINI_KEY], invoker: "public" },
   async (req) => {
     if (!req.auth) throw new HttpsError("unauthenticated", "Sign in required.");
     const q = (req.data?.query ?? "").trim();

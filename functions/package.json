@@ -1,23 +1,16 @@
 {
   "name": "functions",
-  "description": "Cloud Functions for Code Rush 2026 Food Discovery",
+  "description": "Local admin scripts (seed). Cloud Functions intentionally not used (Spark plan architecture).",
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
-    "serve": "npm run build && firebase emulators:start --only functions",
-    "shell": "npm run build && firebase functions:shell",
-    "start": "npm run shell",
-    "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "seed": "npm run build && node lib/seed.js"
   },
   "engines": {
     "node": "20"
   },
-  "main": "lib/index.js",
   "dependencies": {
-    "firebase-admin": "^12.6.0",
-    "firebase-functions": "^6.1.0",
-    "@google/generative-ai": "^0.21.0"
+    "firebase-admin": "^12.6.0"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

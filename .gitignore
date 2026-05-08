@@ -54,5 +54,8 @@ functions/.env.local
 *.key
 service-account*.json
 
+# App secrets (Gemini key etc.) — committed only as secrets.example.dart
+app/lib/core/secrets.dart
+
 # Misc
 *.log

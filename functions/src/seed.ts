@@ -15,8 +15,11 @@
  *
  * Idempotent: re-running updates existing docs and ignores "already exists" auth errors.
  *
- * NOTE: Replace the videoUrl placeholders with real public URLs from your Firebase
- *       Storage bucket once you have uploaded six short MP4 clips.
+ * VIDEOS:
+ *   The dish videoUrl values below are bundled-asset paths (assets/videos/d1.mp4 etc).
+ *   The Flutter DishVideoTile auto-detects whether the value starts with "http" (network)
+ *   or not (asset). Drop your six MP4s into app/assets/videos/ before building, OR
+ *   replace the strings here with public URLs (Pixabay direct CDN, Supabase Storage, ...).
  */
 
 import * as path from "path";
@@ -55,7 +58,7 @@ const DISHES = [
     spicy: true,
     popular: true,
     orderCount: 312,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_1",
+    videoUrl: "assets/videos/d1.mp4",
   },
   {
     id: "d2",
@@ -67,7 +70,7 @@ const DISHES = [
     spicy: true,
     popular: true,
     orderCount: 240,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_2",
+    videoUrl: "assets/videos/d2.mp4",
   },
   {
     id: "d3",
@@ -79,7 +82,7 @@ const DISHES = [
     spicy: false,
     popular: false,
     orderCount: 64,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_3",
+    videoUrl: "assets/videos/d3.mp4",
   },
   {
     id: "d4",
@@ -91,7 +94,7 @@ const DISHES = [
     spicy: false,
     popular: true,
     orderCount: 198,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_4",
+    videoUrl: "assets/videos/d4.mp4",
   },
   {
     id: "d5",
@@ -103,7 +106,7 @@ const DISHES = [
     spicy: false,
     popular: false,
     orderCount: 22,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_5",
+    videoUrl: "assets/videos/d5.mp4",
   },
   {
     id: "d6",
@@ -115,7 +118,7 @@ const DISHES = [
     spicy: true,
     popular: true,
     orderCount: 154,
-    videoUrl: "REPLACE_WITH_PUBLIC_VIDEO_URL_6",
+    videoUrl: "assets/videos/d6.mp4",
   },
 ] as const;
 

@@ -44,12 +44,12 @@ The seed script creates both accounts; the app routes by `users/{uid}.role`.
                 │  • users / restaurants  │     all transitions guarded
                 │  • orders / dishes      │     by firestore.rules
                 └────────────────────────┘
-                       ▲          ▲
-                       │          │
-                ┌──────────────┐ ┌──────────────┐
-                │ Storage      │ │ Gemini API    │
-                │ (videos)     │ │ (NLP search)  │
-                └──────────────┘ └──────────────┘
+                              ▲
+                              │
+                       ┌──────────────┐
+                       │ Gemini API    │
+                       │ (NLP search)  │
+                       └──────────────┘
 ```
 
 **Spark-plan choice (no Cloud Functions):**
@@ -59,10 +59,13 @@ The seed script creates both accounts; the app routes by `users/{uid}.role`.
 
 **Tech stack:**
 - Flutter 3.38 / Dart 3.10
-- Firebase: Auth (email/password), Firestore, Storage
+- Firebase: Auth (email/password), Firestore — no Storage, no Cloud Functions (Spark plan)
 - Riverpod for state; go_router for navigation
 - google_maps_flutter for the live courier map
 - video_player + visibility_detector for the discovery feed
+- Dish videos bundled in `app/assets/videos/` (no Firebase Storage; the
+  DishVideoTile auto-detects asset paths vs `https://...` URLs so a public CDN
+  works too)
 - google_generative_ai (Gemini) for NLP
 
 ## Documented Assumptions
@@ -77,7 +80,8 @@ Per spec: *"Documented assumptions will be honored."*
 6. **AI key:** Gemini key is bundled in the APK but **API-restricted to the app's package SHA-1** in Google Cloud. Documented trade-off vs running a server proxy.
 7. **No fleet:** the courier "fleet" is 5 seeded names; one is picked at random when an order goes out for delivery. The same fake courier may appear in two simultaneous demo orders.
 8. **Push notifications, Stripe:** not implemented (would require a server / Blaze plan).
-9. **Min platform:** Android SDK 24 (Android 7.0+). iOS not built for this submission.
+9. **Dish media:** videos are **bundled in the APK** under `app/assets/videos/d1..d6.mp4`. Owner's "Add Dish" form takes a URL string (paste a public link) — no in-app upload, since Firebase Storage requires Blaze. Documented Spark trade-off.
+10. **Min platform:** Android SDK 24 (Android 7.0+). iOS not built for this submission.
 
 ## State Machine
 
@@ -138,16 +142,19 @@ cp lib/core/secrets.example.dart lib/core/secrets.dart
 # 3. Paste your Google Maps API key into:
 # android/app/src/main/AndroidManifest.xml (REPLACE_WITH_YOUR_GOOGLE_MAPS_API_KEY)
 
-# 4. Get a Firebase service-account JSON (Project Settings → Service accounts)
+# 4. Drop 6 short MP4s into app/assets/videos/d1..d6.mp4
+#    (or replace videoUrl strings in functions/src/seed.ts with public URLs)
+
+# 5. Get a Firebase service-account JSON (Project Settings → Service accounts)
 # save as functions/service-account.json (gitignored)
 
-# 5. Seed the database
+# 6. Seed the database (creates Auth users + Firestore docs)
 cd ../functions && npm install && npm run seed
 
-# 6. Deploy rules
-cd .. && firebase deploy --only firestore:rules,storage
+# 7. Deploy rules (Spark plan — Firestore only, no Storage/Functions)
+cd .. && firebase deploy --only firestore:rules
 
-# 7. Run the app
+# 8. Run the app
 cd app && flutter run
 ```
 

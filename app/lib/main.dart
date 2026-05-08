@@ -24,16 +24,16 @@ Future<void> main() async {
     return;
   }
 
-  // App Check is non-fatal — a MissingPluginException happens on hot restart
-  // before a full rebuild registers the native plugin.
-  try {
-    await FirebaseAppCheck.instance.activate(
-      androidProvider: kDebugMode
-          ? AndroidProvider.debug
-          : AndroidProvider.playIntegrity,
-    );
-  } catch (e) {
-    if (kDebugMode) debugPrint('AppCheck activate skipped: $e');
+  // App Check: release builds only. In debug mode enforcement is disabled
+  // server-side so activating it just causes rate-limit spam in the logs.
+  if (!kDebugMode) {
+    try {
+      await FirebaseAppCheck.instance.activate(
+        androidProvider: AndroidProvider.playIntegrity,
+      );
+    } catch (e) {
+      debugPrint('AppCheck activate skipped: $e');
+    }
   }
 
   runApp(const ProviderScope(child: App()));

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../models/dish.dart';
+import '../../models/review.dart';
 import '../../providers/feed_provider.dart';
+import '../../providers/reviews_provider.dart';
 import '../cart/cart_actions.dart';
 
 class DishDetailPage extends ConsumerWidget {
@@ -109,6 +111,8 @@ class DishDetailPage extends ConsumerWidget {
                       const _Chip(label: 'Popular', icon: Icons.trending_up),
                   ],
                 ),
+                const SizedBox(height: 24),
+                _RestaurantRatingBlock(restaurantId: d.restaurantId),
                 const SizedBox(height: 32),
               ],
             ),
@@ -175,6 +179,130 @@ class _DishHero extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RestaurantRatingBlock extends ConsumerWidget {
+  final String restaurantId;
+  const _RestaurantRatingBlock({required this.restaurantId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final summary = ref.watch(restaurantRatingProvider(restaurantId));
+    final reviewsAsync = ref.watch(restaurantReviewsProvider(restaurantId));
+    final reviews = reviewsAsync.asData?.value ?? const <Review>[];
+    if (summary.count == 0) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          border: Border.all(color: scheme.outline),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.star_outline_rounded, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'No reviews yet — order it and be the first to rate.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: scheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.star_rounded, color: Color(0xFFFFB830), size: 22),
+            const SizedBox(width: 6),
+            Text(
+              summary.average.toStringAsFixed(1),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '· ${summary.count} review${summary.count == 1 ? "" : "s"}',
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        for (final r in reviews.take(3)) _ReviewCard(review: r),
+      ],
+    );
+  }
+}
+
+class _ReviewCard extends StatelessWidget {
+  final Review review;
+  const _ReviewCard({required this.review});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border.all(color: scheme.outline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                review.customerName,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              for (int i = 1; i <= 5; i++)
+                Icon(
+                  i <= review.rating
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  size: 14,
+                  color: i <= review.rating
+                      ? const Color(0xFFFFB830)
+                      : scheme.outline,
+                ),
+            ],
+          ),
+          if (review.comment.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              review.comment,
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurface,
+                height: 1.4,
+              ),
+            ),
+          ],
         ],
       ),
     );

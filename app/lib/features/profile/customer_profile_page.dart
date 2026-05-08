@@ -7,6 +7,7 @@ import '../../models/app_user.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
+import 'address_book.dart';
 import 'address_picker_page.dart';
 
 class CustomerProfilePage extends ConsumerWidget {
@@ -72,20 +73,19 @@ class CustomerProfilePage extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               _Section(
-                title: 'Delivery address',
-                child: _Row(
-                  icon: Icons.location_on_outlined,
-                  title: addr?.label ?? 'No address yet',
-                  subtitle: addr == null
-                      ? 'Tap edit to set one'
-                      : '${addr.point.lat.toStringAsFixed(5)}, '
-                          '${addr.point.lng.toStringAsFixed(5)}',
-                  trailing: TextButton.icon(
-                    onPressed: () => _editAddress(context, ref, user),
-                    icon: const Icon(Icons.edit, size: 16),
-                    label: const Text('Edit'),
-                  ),
-                ),
+                title: 'Delivery addresses',
+                child: addr == null
+                    ? _Row(
+                        icon: Icons.location_on_outlined,
+                        title: 'No address yet',
+                        subtitle: 'Tap to set your first one',
+                        trailing: TextButton.icon(
+                          onPressed: () => _editAddress(context, ref, user),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add'),
+                        ),
+                      )
+                    : AddressBook(user: user),
               ),
               const SizedBox(height: 24),
               OutlinedButton.icon(

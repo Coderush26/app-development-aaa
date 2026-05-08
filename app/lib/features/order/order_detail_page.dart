@@ -11,6 +11,7 @@ import '../../providers/order_provider.dart';
 import '../../widgets/breakdown_row.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
+import 'leave_review_sheet.dart';
 import 'order_map.dart';
 import 'order_progress_indicator.dart';
 
@@ -85,6 +86,15 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
     );
   }
 
+  Future<void> _leaveReview(FoodOrder o) async {
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => LeaveReviewSheet(order: o),
+    );
+  }
+
   /// I11 fix: handle loading + error explicitly so the cancel button doesn't
   /// silently disappear when the stream errors.
   Widget? _bottomBar(AsyncValue<FoodOrder?> order) {
@@ -92,7 +102,21 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
       loading: () => null,
       error: (_, _) => null,
       data: (o) {
-        if (o == null || !o.status.canBeCancelledByCustomer) return null;
+        if (o == null) return null;
+        // Delivered: offer a "Rate restaurant" button (bonus feature).
+        if (o.status == OrderStatus.delivered) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: FilledButton.icon(
+                onPressed: () => _leaveReview(o),
+                icon: const Icon(Icons.star_rounded),
+                label: const Text('Rate restaurant'),
+              ),
+            ),
+          );
+        }
+        if (!o.status.canBeCancelledByCustomer) return null;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),

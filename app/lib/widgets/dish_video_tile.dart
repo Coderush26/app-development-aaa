@@ -46,7 +46,11 @@ class _DishVideoTileState extends State<DishVideoTile> {
   @override
   void initState() {
     super.initState();
-    if (_playable && widget.isActive) {
+    // Initialise the controller as soon as the tile is mounted, even if it
+    // isn't the active tile yet. Combined with PageView.allowImplicitScrolling,
+    // this means the +/- 1 neighbouring videos buffer in the background and
+    // play instantly when the user swipes (Instagram-like).
+    if (_playable) {
       _ensureController();
     }
   }

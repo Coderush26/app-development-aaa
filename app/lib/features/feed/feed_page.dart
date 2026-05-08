@@ -72,6 +72,10 @@ class _FeedPageState extends ConsumerState<FeedPage> {
           return PageView.builder(
             controller: _pageCtl,
             scrollDirection: Axis.vertical,
+            // Keep one extra tile mounted on each side so its video has time
+            // to buffer before the user swipes to it. Memory cost: at most 3
+            // VideoPlayerControllers at once.
+            allowImplicitScrolling: true,
             itemCount: dishes.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (_, i) {

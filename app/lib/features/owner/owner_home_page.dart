@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../models/order.dart';
 import '../../providers/owner_provider.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/error_view.dart';
+import '../../widgets/live_dot.dart';
 import '../../widgets/loading_view.dart';
 import '../../widgets/status_badge.dart';
 import '../profile/owner_profile_page.dart';
@@ -29,8 +31,28 @@ class _OwnerHomePageState extends ConsumerState<OwnerHomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_tab]),
+        title: Row(
+          children: [
+            Container(
+              width: 4,
+              height: 22,
+              decoration: BoxDecoration(
+                color: Brand.accentViolet,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(_titles[_tab]),
+          ],
+        ),
         actions: [
+          if (_tab == 0)
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Center(
+                child: LiveDot(color: Brand.accentFlame, size: 7),
+              ),
+            ),
           IconButton(
             tooltip: 'Profile',
             icon: const Icon(Icons.person_outline),

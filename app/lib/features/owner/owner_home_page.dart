@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../models/order.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/owner_provider.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
 import '../../widgets/status_badge.dart';
+import '../profile/owner_profile_page.dart';
 import 'menu_page.dart';
 import 'owner_history_page.dart';
 import 'owner_order_detail.dart';
@@ -32,9 +32,13 @@ class _OwnerHomePageState extends ConsumerState<OwnerHomePage> {
         title: Text(_titles[_tab]),
         actions: [
           IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => ref.read(authServiceProvider).signOut(),
+            tooltip: 'Profile',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const OwnerProfilePage(),
+              ),
+            ),
           ),
         ],
       ),

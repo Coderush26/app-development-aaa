@@ -23,7 +23,13 @@ service cloud.firestore {
     // -------- restaurants --------
     match /restaurants/{rid} {
       allow read: if isSignedIn();
-      allow write: if false;
+      // Owner of THIS restaurant can update specific fields (location, name,
+      // description, updatedAt). Creation + delete only via Cloud Function.
+      allow update: if isSignedIn()
+        && resource.data.ownerId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['location', 'name', 'description', 'updatedAt']);
+      allow create, delete: if false;
 
       match /dishes/{did} {
         allow read: if isSignedIn();

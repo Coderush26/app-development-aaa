@@ -3,13 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../models/order.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/order_provider.dart';
 import '../../widgets/status_badge.dart';
 import '../cart/cart_page.dart';
 import '../order/customer_orders_page.dart';
 import '../order/order_detail_page.dart';
+import '../profile/customer_profile_page.dart';
 import '../search/search_page.dart';
 import 'feed_page.dart';
 
@@ -59,10 +59,13 @@ class CustomerHomePage extends ConsumerWidget {
                     _CartButton(count: cartCount),
                     const SizedBox(width: 8),
                     _CircleIconButton(
-                      icon: Icons.logout_rounded,
-                      tooltip: 'Sign out',
-                      onPressed: () =>
-                          ref.read(authServiceProvider).signOut(),
+                      icon: Icons.person_outline,
+                      tooltip: 'Profile',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const CustomerProfilePage(),
+                        ),
+                      ),
                     ),
                   ],
                 ),

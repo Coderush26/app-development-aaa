@@ -1,52 +1,173 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/format.dart';
+import '../../models/order.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/owner_provider.dart';
+import '../../widgets/empty_view.dart';
+import '../../widgets/error_view.dart';
+import '../../widgets/loading_view.dart';
+import '../../widgets/status_badge.dart';
+import 'menu_page.dart';
+import 'owner_order_detail.dart';
 
-/// PHASE 1 STUB. Phase 4 will replace the body with the incoming-orders list.
-class OwnerHomePage extends ConsumerWidget {
+class OwnerHomePage extends ConsumerStatefulWidget {
   const OwnerHomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(appUserProvider).asData?.value;
+  ConsumerState<OwnerHomePage> createState() => _OwnerHomePageState();
+}
+
+class _OwnerHomePageState extends ConsumerState<OwnerHomePage> {
+  int _tab = 0;
+
+  static const _titles = ['Incoming orders', 'Menu'];
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kitchen'),
+        title: Text(_titles[_tab]),
         actions: [
           IconButton(
             tooltip: 'Sign out',
+            icon: const Icon(Icons.logout_rounded),
             onPressed: () => ref.read(authServiceProvider).signOut(),
-            icon: const Icon(Icons.logout),
           ),
         ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      body: IndexedStack(
+        index: _tab,
+        children: const [
+          _IncomingOrdersTab(),
+          MenuPage(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.notifications_outlined),
+            selectedIcon: const Icon(Icons.notifications_active_rounded),
+            label: 'Orders',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.restaurant_menu_outlined),
+            selectedIcon: Icon(Icons.restaurant_menu),
+            label: 'Menu',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IncomingOrdersTab extends ConsumerWidget {
+  const _IncomingOrdersTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final orders = ref.watch(ownerActiveOrdersProvider);
+    return orders.when(
+      loading: () => const LoadingView(),
+      error: (e, _) => ErrorView(
+        error: e,
+        title: 'Could not load orders',
+        onRetry: () => ref.invalidate(ownerActiveOrdersProvider),
+      ),
+      data: (list) {
+        if (list.isEmpty) {
+          return const EmptyView(
+            icon: Icons.notifications_off_outlined,
+            title: 'No incoming orders',
+            subtitle: 'New orders appear here in real time.',
+          );
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          itemCount: list.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (_, i) => _OrderCard(order: list[i]),
+        );
+      },
+    );
+  }
+}
+
+class _OrderCard extends StatelessWidget {
+  final FoodOrder order;
+  const _OrderCard({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => OwnerOrderDetail(orderId: order.id),
+          ),
+        ),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border.all(color: scheme.outline.withValues(alpha: 0.15)),
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.storefront_outlined, size: 56),
-              const SizedBox(height: 12),
-              Text(
-                'Welcome, ${user?.name ?? "Owner"}',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Restaurant: ${user?.restaurantId ?? "(not assigned)"}',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      order.customerName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
+                  StatusBadge(status: order.status, size: 10),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
-                'Phase 4 will plug the incoming-orders list in here.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                order.items
+                    .map((i) => '${i.qty}× ${i.name}')
+                    .join(', '),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    timeAgo(order.createdAt),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
                     ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    money(order.total),
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                ],
               ),
             ],
           ),

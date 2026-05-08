@@ -17,18 +17,23 @@ Future<void> main() async {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
-      );
     }
   } catch (e, st) {
-    if (kDebugMode) {
-      debugPrint('Firebase init failed: $e\n$st');
-    }
+    if (kDebugMode) debugPrint('Firebase init failed: $e\n$st');
     runApp(_BootError(error: e));
     return;
+  }
+
+  // App Check is non-fatal — a MissingPluginException happens on hot restart
+  // before a full rebuild registers the native plugin.
+  try {
+    await FirebaseAppCheck.instance.activate(
+      androidProvider: kDebugMode
+          ? AndroidProvider.debug
+          : AndroidProvider.playIntegrity,
+    );
+  } catch (e) {
+    if (kDebugMode) debugPrint('AppCheck activate skipped: $e');
   }
 
   runApp(const ProviderScope(child: App()));

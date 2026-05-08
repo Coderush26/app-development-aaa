@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/snackbar.dart';
+import '../../models/dish.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/upload_provider.dart';
 
@@ -31,24 +32,44 @@ const _dietaryOptions = [
   'dairy_free',
 ];
 
+/// Doubles as the "edit dish" page: pass [dishToEdit] to prefill the form
+/// and update the existing doc instead of creating a new one.
 class AddDishPage extends ConsumerStatefulWidget {
-  const AddDishPage({super.key});
+  final Dish? dishToEdit;
+  const AddDishPage({super.key, this.dishToEdit});
   @override
   ConsumerState<AddDishPage> createState() => _AddDishPageState();
 }
 
 class _AddDishPageState extends ConsumerState<AddDishPage> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _price = TextEditingController();
-  final _description = TextEditingController();
-  final _videoUrl = TextEditingController();
+  late final TextEditingController _name;
+  late final TextEditingController _price;
+  late final TextEditingController _description;
+  late final TextEditingController _videoUrl;
 
   String? _cuisine;
-  final Set<String> _dietary = {};
-  bool _spicy = false;
+  late final Set<String> _dietary;
+  late bool _spicy;
   bool _saving = false;
   double? _uploadProgress;
+
+  bool get _isEditing => widget.dishToEdit != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.dishToEdit;
+    _name = TextEditingController(text: d?.name ?? '');
+    _price = TextEditingController(
+      text: d == null ? '' : (d.price % 1 == 0 ? d.price.toInt().toString() : d.price.toString()),
+    );
+    _description = TextEditingController(text: d?.description ?? '');
+    _videoUrl = TextEditingController(text: d?.videoUrl ?? '');
+    _cuisine = d?.cuisine.isNotEmpty == true ? d!.cuisine : null;
+    _dietary = {...?d?.dietary};
+    _spicy = d?.spicy ?? false;
+  }
 
   @override
   void dispose() {
@@ -98,7 +119,7 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
       final priceValue = double.parse(_price.text.trim());
       final col = FirebaseFirestore.instance
           .collection('restaurants/${user.restaurantId}/dishes');
-      await col.add({
+      final base = <String, Object?>{
         'restaurantId': user.restaurantId,
         'name': _name.text.trim(),
         'description': _description.text.trim(),
@@ -107,17 +128,71 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
         'cuisine': _cuisine ?? '',
         'dietary': _dietary.toList(),
         'spicy': _spicy,
-        'popular': false,
-        'orderCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      };
+      if (_isEditing) {
+        // Don't reset orderCount or popular flags when editing.
+        await col.doc(widget.dishToEdit!.id).update({
+          ...base,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await col.add({
+          ...base,
+          'popular': false,
+          'orderCount': 0,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       HapticFeedback.mediumImpact();
       if (!mounted) return;
-      showSnack(context, 'Dish added');
+      showSnack(context, _isEditing ? 'Dish updated' : 'Dish added');
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       showSnack(context, 'Could not save: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    if (!_isEditing) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this dish?'),
+        content: const Text(
+          'It will disappear from your menu and the customer feed. Past orders that include it stay intact.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final user = ref.read(appUserProvider).asData?.value;
+    if (user == null || user.restaurantId == null) return;
+    setState(() => _saving = true);
+    try {
+      await FirebaseFirestore.instance
+          .doc('restaurants/${user.restaurantId}/dishes/${widget.dishToEdit!.id}')
+          .delete();
+      if (!mounted) return;
+      showSnack(context, 'Dish deleted');
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      showSnack(context, 'Could not delete: $e', error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -128,8 +203,15 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New dish'),
+        title: Text(_isEditing ? 'Edit dish' : 'New dish'),
         actions: [
+          if (_isEditing)
+            IconButton(
+              tooltip: 'Delete',
+              onPressed: _saving ? null : _confirmDelete,
+              icon: const Icon(Icons.delete_outline),
+              color: scheme.error,
+            ),
           TextButton(
             onPressed: _saving ? null : _save,
             child: _saving
@@ -138,7 +220,7 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Save'),
+                : Text(_isEditing ? 'Save' : 'Add'),
           ),
         ],
       ),
@@ -147,7 +229,6 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           children: [
-            // Video pick / URL
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -204,7 +285,6 @@ class _AddDishPageState extends ConsumerState<AddDishPage> {
               ),
             ),
             const SizedBox(height: 16),
-
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Dish name *'),

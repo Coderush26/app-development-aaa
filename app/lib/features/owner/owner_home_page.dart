@@ -10,6 +10,7 @@ import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
 import '../../widgets/status_badge.dart';
 import 'menu_page.dart';
+import 'owner_history_page.dart';
 import 'owner_order_detail.dart';
 
 class OwnerHomePage extends ConsumerStatefulWidget {
@@ -22,7 +23,7 @@ class OwnerHomePage extends ConsumerStatefulWidget {
 class _OwnerHomePageState extends ConsumerState<OwnerHomePage> {
   int _tab = 0;
 
-  static const _titles = ['Incoming orders', 'Menu'];
+  static const _titles = ['Incoming orders', 'Menu', 'History'];
 
   @override
   Widget build(BuildContext context) {
@@ -42,21 +43,27 @@ class _OwnerHomePageState extends ConsumerState<OwnerHomePage> {
         children: const [
           _IncomingOrdersTab(),
           MenuPage(),
+          OwnerHistoryPage(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: [
+        destinations: const [
           NavigationDestination(
-            icon: const Icon(Icons.notifications_outlined),
-            selectedIcon: const Icon(Icons.notifications_active_rounded),
+            icon: Icon(Icons.notifications_outlined),
+            selectedIcon: Icon(Icons.notifications_active_rounded),
             label: 'Orders',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.restaurant_menu_outlined),
             selectedIcon: Icon(Icons.restaurant_menu),
             label: 'Menu',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history),
+            label: 'History',
           ),
         ],
       ),

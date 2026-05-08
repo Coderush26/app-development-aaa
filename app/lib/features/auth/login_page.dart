@@ -5,6 +5,7 @@ import '../../core/constants.dart';
 import '../../core/snackbar.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
+import 'signup_page.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -41,13 +42,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  void _fillDemo(String role) {
-    setState(() {
-      _emailCtl.text = '$role@demo.com';
-      _passwordCtl.text = 'Demo!2026';
-    });
   }
 
   @override
@@ -154,34 +148,26 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           )
                         : const Text('Sign in'),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Demo accounts',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 1,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 18),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.person_outline, size: 18),
-                          label: const Text('Customer'),
-                          onPressed:
-                              _busy ? null : () => _fillDemo('customer'),
+                      Text(
+                        "Don't have an account?",
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.storefront_outlined, size: 18),
-                          label: const Text('Owner'),
-                          onPressed: _busy ? null : () => _fillDemo('owner'),
-                        ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const SignupPage(),
+                                  ),
+                                ),
+                        child: const Text('Create one'),
                       ),
                     ],
                   ),

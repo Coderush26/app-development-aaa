@@ -38,3 +38,20 @@ final customerActiveOrdersProvider =
       .snapshots()
       .map((s) => s.docs.map(FoodOrder.fromDoc).toList(growable: false));
 });
+
+/// EVERY order this customer has placed, newest first. Drives the order
+/// history tab.
+final customerAllOrdersProvider =
+    StreamProvider.autoDispose<List<FoodOrder>>((ref) {
+  final user = ref.watch(appUserProvider).asData?.value;
+  if (user == null || !user.isCustomer) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('orders')
+      .where('customerId', isEqualTo: user.uid)
+      .orderBy('createdAt', descending: true)
+      .limit(100)
+      .snapshots()
+      .map((s) => s.docs.map(FoodOrder.fromDoc).toList(growable: false));
+});

@@ -14,6 +14,19 @@ class AuthService {
     );
   }
 
+  /// Creates the FirebaseAuth user. The caller is then responsible for
+  /// invoking `createUserProfile` Cloud Function with role/name/location;
+  /// without that, the AuthGate will land on the "profile missing" screen.
+  Future<UserCredential> signUp({
+    required String email,
+    required String password,
+  }) {
+    return _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
   Future<void> signOut() => _auth.signOut();
 
   /// Translate FirebaseAuth error codes to user-facing strings.
@@ -28,12 +41,18 @@ class AuthService {
         case 'wrong-password':
         case 'invalid-credential':
           return 'Email or password is incorrect.';
+        case 'email-already-in-use':
+          return 'An account with this email already exists.';
+        case 'weak-password':
+          return 'Password too weak. Use at least 6 characters.';
+        case 'operation-not-allowed':
+          return 'Email sign-up is not enabled. Tell the admin.';
         case 'too-many-requests':
           return 'Too many attempts. Try again in a moment.';
         case 'network-request-failed':
           return 'No internet connection.';
       }
     }
-    return 'Sign-in failed. Please try again.';
+    return e.toString();
   }
 }

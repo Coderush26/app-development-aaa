@@ -8,6 +8,7 @@ import '../../providers/cart_provider.dart';
 import '../../providers/order_provider.dart';
 import '../../widgets/status_badge.dart';
 import '../cart/cart_page.dart';
+import '../order/customer_orders_page.dart';
 import '../order/order_detail_page.dart';
 import '../search/search_page.dart';
 import 'feed_page.dart';
@@ -43,6 +44,15 @@ class CustomerHomePage extends ConsumerWidget {
                       tooltip: 'AI search',
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const SearchPage()),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _CircleIconButton(
+                      icon: Icons.receipt_long_outlined,
+                      tooltip: 'Your orders',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const CustomerOrdersPage()),
                       ),
                     ),
                     const SizedBox(width: 8),

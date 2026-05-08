@@ -197,7 +197,7 @@ class _ResultsList extends StatelessWidget {
     final chips = payload.filter.chipLabels;
     return Column(
       children: [
-        if (payload.degraded) const _DegradedBanner(),
+        if (payload.degraded) _DegradedBanner(reason: payload.reason),
         if (chips.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -233,7 +233,22 @@ class _ResultsList extends StatelessWidget {
 /// to a regex extractor. Without this banner the headline "AI search"
 /// feature could quietly degrade with no signal.
 class _DegradedBanner extends StatelessWidget {
-  const _DegradedBanner();
+  final String? reason;
+  const _DegradedBanner({this.reason});
+
+  String get _hint {
+    switch (reason) {
+      case 'secret-missing':
+        return 'GEMINI_KEY secret not set on the server.';
+      case 'bad-shape':
+        return 'Gemini returned a malformed response.';
+      case null:
+        return 'Showing keyword matches.';
+      default:
+        return reason!;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -247,18 +262,34 @@ class _DegradedBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(Icons.info_outline,
               color: Color(0xFFC7780B), size: 18),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              'AI is unavailable — showing keyword matches.',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'AI is unavailable',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _hint,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
         ],

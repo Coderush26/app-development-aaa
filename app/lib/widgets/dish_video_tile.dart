@@ -11,13 +11,21 @@ import '../models/dish.dart';
 /// Memory contract:
 ///   - Each tile owns at most one VideoPlayerController.
 ///   - The controller is initialised lazily (first time the tile becomes
-///     either active OR sufficiently visible) and disposed in [dispose].
+///     active, visible, or pre-warmed by a neighbouring page) and disposed
+///     in [dispose].
 ///   - Audio plays only when the tile is BOTH active and visible.
 ///   - If the URL isn't a playable network URL (placeholder or empty), we
 ///     render a branded gradient placeholder instead of crashing.
+///
+/// Pre-warming:
+///   The FeedPage passes [prewarm: true] for the page directly after the
+///   active one, so its video buffers in the background and starts
+///   instantly when the user swipes. This is how Instagram / TikTok hide
+///   network latency.
 class DishVideoTile extends StatefulWidget {
   final Dish dish;
   final bool isActive;
+  final bool prewarm;
   final VoidCallback onTap;
   final VoidCallback onAddToCart;
   final bool autoMute;
@@ -28,6 +36,7 @@ class DishVideoTile extends StatefulWidget {
     required this.isActive,
     required this.onTap,
     required this.onAddToCart,
+    this.prewarm = false,
     this.autoMute = false,
   });
 
@@ -46,7 +55,7 @@ class _DishVideoTileState extends State<DishVideoTile> {
   @override
   void initState() {
     super.initState();
-    if (_playable && widget.isActive) {
+    if (_playable && (widget.isActive || widget.prewarm)) {
       _ensureController();
     }
   }
@@ -58,10 +67,13 @@ class _DishVideoTileState extends State<DishVideoTile> {
         widget.dish.videoUrl != old.dish.videoUrl) {
       _disposeController();
       _initFailed = false;
-      if (_playable && (widget.isActive || _visible)) {
+      if (_playable && (widget.isActive || widget.prewarm || _visible)) {
         _ensureController();
       }
       return;
+    }
+    if (widget.prewarm && _controller == null && !_initialising && _playable && !_initFailed) {
+      _ensureController();
     }
     if (widget.isActive != old.isActive) {
       _applyPlayState();
@@ -83,6 +95,9 @@ class _DishVideoTileState extends State<DishVideoTile> {
         return;
       }
       c.setLooping(true);
+      // Pre-warmed but not active: start muted-paused at 0 so the first
+      // frame is decoded and ready to render instantly on swipe.
+      c.setVolume(0);
       _applyPlayState();
       setState(() {});
     } catch (e, st) {
@@ -330,6 +345,7 @@ class _Placeholder extends StatelessWidget {
                 ),
               ),
             ),
+            // ignore: use_null_aware_elements
             if (message != null) ...[
               const SizedBox(height: 14),
               Text(

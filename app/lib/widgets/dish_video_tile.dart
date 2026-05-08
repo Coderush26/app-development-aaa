@@ -11,21 +11,13 @@ import '../models/dish.dart';
 /// Memory contract:
 ///   - Each tile owns at most one VideoPlayerController.
 ///   - The controller is initialised lazily (first time the tile becomes
-///     active, visible, or pre-warmed by a neighbouring page) and disposed
-///     in [dispose].
+///     either active OR sufficiently visible) and disposed in [dispose].
 ///   - Audio plays only when the tile is BOTH active and visible.
 ///   - If the URL isn't a playable network URL (placeholder or empty), we
 ///     render a branded gradient placeholder instead of crashing.
-///
-/// Pre-warming:
-///   The FeedPage passes [prewarm: true] for the page directly after the
-///   active one, so its video buffers in the background and starts
-///   instantly when the user swipes. This is how Instagram / TikTok hide
-///   network latency.
 class DishVideoTile extends StatefulWidget {
   final Dish dish;
   final bool isActive;
-  final bool prewarm;
   final VoidCallback onTap;
   final VoidCallback onAddToCart;
   final bool autoMute;
@@ -36,7 +28,6 @@ class DishVideoTile extends StatefulWidget {
     required this.isActive,
     required this.onTap,
     required this.onAddToCart,
-    this.prewarm = false,
     this.autoMute = false,
   });
 
@@ -55,7 +46,7 @@ class _DishVideoTileState extends State<DishVideoTile> {
   @override
   void initState() {
     super.initState();
-    if (_playable && (widget.isActive || widget.prewarm)) {
+    if (_playable && widget.isActive) {
       _ensureController();
     }
   }
@@ -67,13 +58,10 @@ class _DishVideoTileState extends State<DishVideoTile> {
         widget.dish.videoUrl != old.dish.videoUrl) {
       _disposeController();
       _initFailed = false;
-      if (_playable && (widget.isActive || widget.prewarm || _visible)) {
+      if (_playable && (widget.isActive || _visible)) {
         _ensureController();
       }
       return;
-    }
-    if (widget.prewarm && _controller == null && !_initialising && _playable && !_initFailed) {
-      _ensureController();
     }
     if (widget.isActive != old.isActive) {
       _applyPlayState();
@@ -95,14 +83,9 @@ class _DishVideoTileState extends State<DishVideoTile> {
         return;
       }
       c.setLooping(true);
-      // Pre-warmed but not active: start muted-paused at 0 so the first
-      // frame is decoded and ready to render instantly on swipe.
-      c.setVolume(0);
       _applyPlayState();
       setState(() {});
     } catch (e, st) {
-      // I9 fix: log the actual cause so codec / network / 403 issues are
-      // diagnosable in field testing instead of a silent placeholder.
       debugPrint(
           'VideoPlayer init failed for dish ${widget.dish.id} '
           '(${widget.dish.videoUrl}): $e\n$st');
@@ -153,9 +136,6 @@ class _DishVideoTileState extends State<DishVideoTile> {
     super.dispose();
   }
 
-  // ------------------------------------------------------------------
-  // UI
-  // ------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
     final dish = widget.dish;
@@ -173,9 +153,7 @@ class _DishVideoTileState extends State<DishVideoTile> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Layer 1: video OR placeholder gradient
               Positioned.fill(child: _videoLayer()),
-              // Layer 2: bottom-aligned info card + Add-to-Cart
               Positioned(
                 left: 0,
                 right: 0,
@@ -201,7 +179,6 @@ class _DishVideoTileState extends State<DishVideoTile> {
                 : null,
       );
     }
-    // Cover-fit the video.
     final aspect = c.value.aspectRatio;
     return ClipRect(
       child: FittedBox(
@@ -303,7 +280,6 @@ class _DishVideoTileState extends State<DishVideoTile> {
   }
 }
 
-// ---------------------------------------------------------------- Placeholder
 class _Placeholder extends StatelessWidget {
   final String dishName;
   final String? message;
@@ -363,7 +339,6 @@ class _Placeholder extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- Tag
 enum _TagTone { neutral, hot, warm }
 
 class _Tag extends StatelessWidget {

@@ -11,8 +11,7 @@ import '../../widgets/loading_view.dart';
 import '../cart/cart_actions.dart';
 import '../dish/dish_detail_page.dart';
 
-/// Vertical PageView of every dish (collectionGroup), with paginated load
-/// and 1-tile-ahead video pre-warming for Instagram-like feel.
+/// Vertical PageView of every dish (collectionGroup).
 class FeedPage extends ConsumerStatefulWidget {
   const FeedPage({super.key});
   @override
@@ -23,28 +22,10 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   final _pageCtl = PageController();
   int _index = 0;
 
-  /// How close to the end of the loaded list before we extend the
-  /// Firestore window. Keeping this >=2 means the next batch is ready
-  /// before the user reaches the last loaded tile.
-  static const _loadAheadThreshold = 2;
-
   @override
   void dispose() {
     _pageCtl.dispose();
     super.dispose();
-  }
-
-  void _maybeLoadMore(int loadedCount) {
-    if (_index >= loadedCount - _loadAheadThreshold) {
-      // Grow the page-size, which re-issues the snapshot with a larger
-      // limit. Riverpod auto-disposes the previous subscription.
-      final cur = ref.read(feedPageSizeProvider);
-      final next = cur + kFeedPageStep;
-      // Don't go below current; only grow.
-      if (next > cur) {
-        ref.read(feedPageSizeProvider.notifier).state = next;
-      }
-    }
   }
 
   void _openDetail(Dish d) {
@@ -91,23 +72,13 @@ class _FeedPageState extends ConsumerState<FeedPage> {
           return PageView.builder(
             controller: _pageCtl,
             scrollDirection: Axis.vertical,
-            // Keep one extra page mounted on each side so videos that have
-            // already initialised don't get torn down and re-created on
-            // every swipe.
-            allowImplicitScrolling: true,
             itemCount: dishes.length,
-            onPageChanged: (i) {
-              setState(() => _index = i);
-              _maybeLoadMore(dishes.length);
-            },
+            onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (_, i) {
               final dish = dishes[i];
-              // Pre-warm tiles that are 1 swipe away in either direction.
-              final isPrewarm = (i == _index + 1) || (i == _index - 1);
               return DishVideoTile(
                 dish: dish,
                 isActive: i == _index,
-                prewarm: isPrewarm,
                 onTap: () => _openDetail(dish),
                 onAddToCart: () => _addToCart(dish),
               );

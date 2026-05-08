@@ -15,11 +15,14 @@ class ProfileService {
     required GeoPt location,
     String? restaurantName,
   }) async {
-    await _fns.httpsCallable('createUserProfile').call<Object?>({
+    final args = <String, Object?>{
       'role': role == UserRole.owner ? 'owner' : 'customer',
       'name': name,
       'location': location.toMap(),
-      'restaurantName': ?restaurantName,
-    });
+    };
+    if (restaurantName != null) {
+      args['restaurantName'] = restaurantName;
+    }
+    await _fns.httpsCallable('createUserProfile').call<Object?>(args);
   }
 }

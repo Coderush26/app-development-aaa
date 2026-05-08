@@ -18,7 +18,7 @@
              For release-only builds you can also set this via local.properties. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="REPLACE_WITH_YOUR_GOOGLE_MAPS_API_KEY"/>
+            android:value="AIzaSyBxZUqpqv4VApmZmEYJ6ZQS2SHQHBr0uKg"/>
 
         <activity
             android:name=".MainActivity"

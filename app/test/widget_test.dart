@@ -9,6 +9,6 @@ import 'package:food_app/features/auth/splash_page.dart';
 void main() {
   testWidgets('splash renders brand', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SplashPage()));
-    expect(find.text('Bites'), findsOneWidget);
+    expect(find.text('BiteByte'), findsOneWidget);
   });
 }

@@ -101,35 +101,77 @@ function isFilterShape(x: unknown): x is Filter {
   );
 }
 
+/// Try a chain of models — newest first — so a deprecated model doesn't
+/// silently break NLP search. The Google SDK throws a clear error when a
+/// model is no longer available; we catch it and try the next one.
+const MODELS_TO_TRY = [
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-001",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-002",
+] as const;
+
 async function extractFilter(query: string): Promise<ExtractOutcome> {
   const key = GEMINI_KEY.value();
-  if (!key) {
-    console.warn("nlpSearch: GEMINI_KEY missing, falling back to regex.");
-    return { filter: fallbackFilter(query), degraded: true, reason: "secret-missing" };
-  }
-  try {
-    const genAI = new GoogleGenerativeAI(key);
-    const model = genAI.getGenerativeModel({
-      model: "gemini-1.5-flash",
-      generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
-      systemInstruction: SYSTEM_PROMPT,
-    });
-    const r = await model.generateContent(`Q: "${query}"\nA:`);
-    const text = r.response.text();
-    const parsed = JSON.parse(text);
-    if (!isFilterShape(parsed)) {
-      console.error("nlpSearch: Gemini returned malformed filter shape", parsed);
-      return { filter: fallbackFilter(query), degraded: true, reason: "bad-shape" };
-    }
-    return { filter: parsed, degraded: false };
-  } catch (e) {
-    console.error("nlpSearch: Gemini call failed", e);
+  if (!key || key.length < 20) {
+    console.warn("nlpSearch: GEMINI_KEY missing or invalid -- falling back to regex.");
     return {
       filter: fallbackFilter(query),
       degraded: true,
-      reason: e instanceof Error ? e.message : "gemini-error",
+      reason: "secret-missing",
     };
   }
+
+  const genAI = new GoogleGenerativeAI(key);
+  let lastError: unknown;
+
+  for (const modelName of MODELS_TO_TRY) {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.1,
+        },
+        systemInstruction: SYSTEM_PROMPT,
+      });
+      const r = await model.generateContent(`Q: "${query}"\nA:`);
+      const text = r.response.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch (parseErr) {
+        console.error(
+          `nlpSearch: ${modelName} returned non-JSON: ${text.slice(0, 200)}`,
+        );
+        lastError = parseErr;
+        continue;
+      }
+      if (!isFilterShape(parsed)) {
+        console.error(
+          `nlpSearch: ${modelName} returned malformed filter shape:`,
+          parsed,
+        );
+        lastError = new Error("bad-shape");
+        continue;
+      }
+      console.log(`nlpSearch: ${modelName} succeeded for "${query}"`);
+      return { filter: parsed, degraded: false };
+    } catch (e) {
+      lastError = e;
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`nlpSearch: ${modelName} failed: ${msg}`);
+    }
+  }
+
+  return {
+    filter: fallbackFilter(query),
+    degraded: true,
+    reason:
+      lastError instanceof Error
+        ? lastError.message.slice(0, 200)
+        : "all-models-failed",
+  };
 }
 
 function applyFilter(dishes: any[], f: Filter): any[] {

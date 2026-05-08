@@ -25,7 +25,7 @@
              For release-only builds you can also set this via local.properties. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyBxZUqpqv4VApmZmEYJ6ZQS2SHQHBr0uKg"/>
+            android:value="AIzaSyDU4yyPhSYzYBcStOp5fgbm_711ykom0cA"/>
 
         <activity
             android:name=".MainActivity"

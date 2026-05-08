@@ -85,7 +85,12 @@ class _DishVideoTileState extends State<DishVideoTile> {
       c.setLooping(true);
       _applyPlayState();
       setState(() {});
-    } catch (_) {
+    } catch (e, st) {
+      // I9 fix: log the actual cause so codec / network / 403 issues are
+      // diagnosable in field testing instead of a silent placeholder.
+      debugPrint(
+          'VideoPlayer init failed for dish ${widget.dish.id} '
+          '(${widget.dish.videoUrl}): $e\n$st');
       if (mounted) setState(() => _initFailed = true);
       await c.dispose();
       _controller = null;

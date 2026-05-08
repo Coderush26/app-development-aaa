@@ -7,7 +7,8 @@ import '../../core/geo.dart';
 import '../../models/order.dart';
 
 /// Bottom sheet shown when the courier marker is tapped. ETA refreshes
-/// every second while the sheet is open.
+/// every second while the sheet is open, paused when app is backgrounded
+/// (I7 fix).
 class CourierSheet extends StatefulWidget {
   final FoodOrder order;
   const CourierSheet({super.key, required this.order});
@@ -16,12 +17,29 @@ class CourierSheet extends StatefulWidget {
   State<CourierSheet> createState() => _CourierSheetState();
 }
 
-class _CourierSheetState extends State<CourierSheet> {
+class _CourierSheetState extends State<CourierSheet>
+    with WidgetsBindingObserver {
   Timer? _t;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _start();
+    } else {
+      _t?.cancel();
+      _t = null;
+    }
+  }
+
+  void _start() {
+    _t?.cancel();
     _t = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -29,6 +47,7 @@ class _CourierSheetState extends State<CourierSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _t?.cancel();
     super.dispose();
   }

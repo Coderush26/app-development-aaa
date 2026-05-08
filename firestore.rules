@@ -12,10 +12,11 @@ service cloud.firestore {
     match /users/{userId} {
       // Own profile read; client can create their own user doc once at signup if you choose
       allow read: if isSignedIn() && uid() == userId;
-      // Updates to addresses + fcmToken allowed; role is immutable from client
+      // Updates to addresses + fcmToken allowed; role + restaurantId are immutable from client
       allow update: if isSignedIn() && uid() == userId
-                    && !('role' in request.resource.data.diff(resource.data).affectedKeys());
-      // Creation/deletion only via admin SDK (Cloud Functions)
+                    && !('role' in request.resource.data.diff(resource.data).affectedKeys())
+                    && !('restaurantId' in request.resource.data.diff(resource.data).affectedKeys());
+      // Creation/deletion only via admin SDK (Cloud Functions / seed)
       allow create, delete: if false;
     }
 
@@ -26,14 +27,29 @@ service cloud.firestore {
 
       match /dishes/{did} {
         allow read: if isSignedIn();
-        // Owner of THIS restaurant can write dishes (server keeps authoritative copies for menu management).
-        // Cloud Functions will also write via admin SDK.
-        allow create, update, delete: if isSignedIn()
-          && get(/databases/$(database)/documents/restaurants/$(rid)).data.ownerId == uid();
+        // Owner of THIS restaurant can write dishes, BUT cannot self-promote:
+        //  - 'popular' must remain false (or absent) on client writes
+        //  - 'orderCount' must remain 0 (or absent); only admin SDK / triggers
+        //    can grow this number
+        //  - 'restaurantId' field, if present, must match the parent path
+        // (I2 fix)
+        function isRestOwner() {
+          return get(/databases/$(database)/documents/restaurants/$(rid)).data.ownerId == uid();
+        }
+        function dishWriteOk() {
+          return isSignedIn() && isRestOwner()
+            && (!('popular' in request.resource.data) || request.resource.data.popular == false)
+            && (!('orderCount' in request.resource.data) || request.resource.data.orderCount == 0)
+            && (!('restaurantId' in request.resource.data) || request.resource.data.restaurantId == rid);
+        }
+        allow create: if dishWriteOk();
+        allow update: if dishWriteOk();
+        allow delete: if isSignedIn() && isRestOwner();
       }
 
       match /reviews/{revId} {
         allow read: if isSignedIn();
+        // TODO (Phase 9 bonus): require resource.data.orderId belongs to a delivered order by uid()
         allow create: if isSignedIn();
         allow update, delete: if false;
       }

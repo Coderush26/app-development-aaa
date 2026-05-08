@@ -12,7 +12,9 @@ class OrderItem {
     required this.name,
     required this.qty,
     required this.unitPrice,
-  });
+  })  : assert(dishId.length > 0, 'dishId required'),
+        assert(qty > 0, 'qty must be positive'),
+        assert(unitPrice >= 0, 'unitPrice must be non-negative');
 
   double get lineTotal => qty * unitPrice;
 
@@ -30,10 +32,24 @@ class OrderItem {
         'unitPrice': unitPrice,
       };
 
-  factory OrderItem.fromMap(Map<String, dynamic> m) => OrderItem(
-        dishId: m['dishId'] as String,
-        name: m['name'] as String? ?? '',
-        qty: (m['qty'] as num).toInt(),
-        unitPrice: (m['unitPrice'] as num).toDouble(),
-      );
+  factory OrderItem.fromMap(Map<String, dynamic> m) {
+    final dishId = m['dishId'] as String? ?? '';
+    if (dishId.isEmpty) {
+      throw ArgumentError('OrderItem requires dishId, got: $m');
+    }
+    final qty = (m['qty'] as num?)?.toInt() ?? 0;
+    if (qty <= 0) {
+      throw ArgumentError('OrderItem qty must be positive, got: $qty');
+    }
+    final unitPrice = (m['unitPrice'] as num?)?.toDouble() ?? 0;
+    if (unitPrice < 0 || !unitPrice.isFinite) {
+      throw ArgumentError('OrderItem unitPrice invalid: $unitPrice');
+    }
+    return OrderItem(
+      dishId: dishId,
+      name: m['name'] as String? ?? '',
+      qty: qty,
+      unitPrice: unitPrice,
+    );
+  }
 }

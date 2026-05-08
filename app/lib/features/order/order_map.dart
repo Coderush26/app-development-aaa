@@ -13,6 +13,13 @@ import 'courier_sheet.dart';
 /// whose position is computed deterministically from
 /// (now - dispatchedAt) * simSpeedMps. Re-renders every K.mapTick (~100 ms)
 /// for smooth motion. Clamps at the dropoff.
+///
+/// I5 note: we intentionally do NOT render `order.courierPos` from Firestore;
+/// the time-based interpolation gives smoother motion and a single source of
+/// truth (server's `dispatchedAt`). The CF still updates `courierPos` so
+/// historical inspection / future server-only viewers can see the path.
+///
+/// I7 fix: the 100ms ticker is paused when the app is backgrounded.
 class OrderMap extends StatefulWidget {
   final FoodOrder order;
   const OrderMap({super.key, required this.order});
@@ -21,14 +28,18 @@ class OrderMap extends StatefulWidget {
   State<OrderMap> createState() => _OrderMapState();
 }
 
-class _OrderMapState extends State<OrderMap> {
+class _OrderMapState extends State<OrderMap> with WidgetsBindingObserver {
   final Completer<GoogleMapController> _ctl = Completer();
   Timer? _ticker;
   GeoPt? _courierPos;
+  // M4 fix: remember the last non-zero bearing so the marker doesn't snap to
+  // north when the courier reaches the dropoff (atan2(0,0) returns 0).
+  double _lastBearing = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshCourier();
     _maybeStartTicker();
   }
@@ -45,7 +56,25 @@ class _OrderMapState extends State<OrderMap> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _refreshCourier();
+        _maybeStartTicker();
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _ticker?.cancel();
+        _ticker = null;
+        break;
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     super.dispose();
   }
@@ -73,14 +102,14 @@ class _OrderMapState extends State<OrderMap> {
       next = null;
     }
     if (!mounted) return;
-    if (next == null && _courierPos == null) return;
-    if (next != null &&
-        _courierPos != null &&
-        next.lat == _courierPos!.lat &&
-        next.lng == _courierPos!.lng) {
-      return;
-    }
-    setState(() => _courierPos = next);
+    if (next == _courierPos) return; // GeoPt has value equality
+    setState(() {
+      _courierPos = next;
+      // Update bearing only when the marker actually moved a meaningful amount.
+      if (next != null && next != o.dropoff) {
+        _lastBearing = bearingDeg(next, o.dropoff);
+      }
+    });
   }
 
   Future<void> _fitCamera() async {
@@ -96,12 +125,16 @@ class _OrderMapState extends State<OrderMap> {
       p.lat > d.lat ? p.lat : d.lat,
       p.lng > d.lng ? p.lng : d.lng,
     );
-    await c.animateCamera(
-      CameraUpdate.newLatLngBounds(
-        LatLngBounds(southwest: sw, northeast: ne),
-        72,
-      ),
-    );
+    try {
+      await c.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(southwest: sw, northeast: ne),
+          72,
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('OrderMap fit camera failed: $e\n$st');
+    }
   }
 
   void _showCourierSheet() {
@@ -139,7 +172,7 @@ class _OrderMapState extends State<OrderMap> {
           position: LatLng(_courierPos!.lat, _courierPos!.lng),
           icon:
               BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
-          rotation: bearingDeg(_courierPos!, o.dropoff),
+          rotation: _lastBearing,
           anchor: const Offset(0.5, 0.5),
           flat: true,
           onTap: _showCourierSheet,

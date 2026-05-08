@@ -48,13 +48,24 @@ void main() {
       expect(dish.hasPlayableVideo, isFalse);
     });
 
-    test('explicit restaurantId in data overrides parameter fallback', () {
+    test('parent path wins over data restaurantId (M7 anti-spoof)', () {
+      // The parent collection path is the source of truth. A misleading
+      // restaurantId field on the doc body must not be honoured.
       final dish = Dish.fromMap(
         id: 'd1',
-        restaurantId: 'fallback-rest',
-        data: const {'restaurantId': 'real-rest'},
+        restaurantId: 'real-rest',
+        data: const {'restaurantId': 'spoofed-other-rest'},
       );
       expect(dish.restaurantId, 'real-rest');
+    });
+
+    test('falls back to data restaurantId only when parent is empty', () {
+      final dish = Dish.fromMap(
+        id: 'd1',
+        restaurantId: '',
+        data: const {'restaurantId': 'fallback-rest'},
+      );
+      expect(dish.restaurantId, 'fallback-rest');
     });
 
     test('numeric price serialized as int still parsed as double', () {

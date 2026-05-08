@@ -36,9 +36,14 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   }
 
   Future<void> _addToCart(Dish d) async {
-    final restaurant =
+    // M5 fix: if the restaurant doc isn't cached yet (cold start of the
+    // detail screen), fetch a single snapshot before falling back to a
+    // generic name -- avoids a confusing "Restaurant" label in the cart.
+    var restaurant =
         ref.read(restaurantProvider(d.restaurantId)).asData?.value;
+    restaurant ??= await ref.read(restaurantProvider(d.restaurantId).future);
     final restaurantName = restaurant?.name ?? 'Restaurant';
+    if (!mounted) return;
     await addDishToCart(
       context: context,
       ref: ref,

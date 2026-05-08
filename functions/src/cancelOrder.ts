@@ -8,7 +8,7 @@ export const cancelOrder = onCall<{ orderId: string }>(async (req) => {
   const { orderId } = req.data ?? ({} as any);
   if (!orderId) throw new HttpsError("invalid-argument", "Missing orderId.");
 
-  const { uid, user } = await requireUser(req.auth?.uid);
+  const { uid } = await requireUser(req.auth?.uid);
   const db = getFirestore();
 
   return await db.runTransaction(async (tx) => {
@@ -18,21 +18,33 @@ export const cancelOrder = onCall<{ orderId: string }>(async (req) => {
     const o = snap.data()!;
 
     const isCustomerOwner = o.customerId === uid;
-    const isOwnerOf =
-      user.role === "owner" && user.restaurantId === o.restaurantId;
+    // M1 fix: source-of-truth for "owner of this restaurant" is the restaurant
+    // doc's ownerId, mirroring firestore.rules. Avoids drift if the user doc's
+    // restaurantId is ever wrong.
+    let isOwnerOf = false;
+    if (o.restaurantId) {
+      const restSnap = await tx.get(db.doc(`restaurants/${o.restaurantId}`));
+      isOwnerOf = restSnap.exists && (restSnap.data()?.ownerId === uid);
+    }
 
-    if (!isCustomerOwner && !isOwnerOf)
+    if (!isCustomerOwner && !isOwnerOf) {
       throw new HttpsError("permission-denied", "Cannot cancel this order.");
-    if (!CANCELABLE.has(o.status))
+    }
+    if (!CANCELABLE.has(o.status)) {
       throw new HttpsError("failed-precondition", `Cannot cancel from ${o.status}.`);
+    }
     // Per spec: customer can cancel ONLY while pending.
-    if (isCustomerOwner && !isOwnerOf && o.status !== "pending")
-      throw new HttpsError("permission-denied", "Customer can only cancel pending orders.");
+    if (isCustomerOwner && !isOwnerOf && o.status !== "pending") {
+      throw new HttpsError(
+        "permission-denied",
+        "Customer can only cancel pending orders.",
+      );
+    }
 
     tx.update(oRef, {
       status: "cancelled",
       updatedAt: FieldValue.serverTimestamp(),
-      cancelledBy: isCustomerOwner ? "customer" : "owner",
+      cancelledBy: isOwnerOf ? "owner" : "customer",
     });
     return { status: "cancelled" };
   });

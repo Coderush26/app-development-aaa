@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 import 'geo_pt.dart';
 import 'order_item.dart';
@@ -13,6 +14,8 @@ enum OrderStatus {
   cancelled,
 }
 
+/// I12 fix: log unknown wire values so a server-side typo or version drift
+/// is debuggable rather than silently classified as "pending".
 OrderStatus parseOrderStatus(String? raw) {
   switch (raw) {
     case 'pending':
@@ -30,6 +33,10 @@ OrderStatus parseOrderStatus(String? raw) {
     case 'cancelled':
       return OrderStatus.cancelled;
     default:
+      assert(() {
+        debugPrint('parseOrderStatus: unknown status "$raw" -> defaulting to pending');
+        return true;
+      }());
       return OrderStatus.pending;
   }
 }
@@ -39,10 +46,20 @@ extension OrderStatusX on OrderStatus {
   /// firestore.rules and the FLOW constant in advanceOrder.ts.
   String get wireName {
     switch (this) {
+      case OrderStatus.pending:
+        return 'pending';
+      case OrderStatus.confirmed:
+        return 'confirmed';
+      case OrderStatus.preparing:
+        return 'preparing';
+      case OrderStatus.ready:
+        return 'ready';
       case OrderStatus.outForDelivery:
         return 'out_for_delivery';
-      default:
-        return name;
+      case OrderStatus.delivered:
+        return 'delivered';
+      case OrderStatus.cancelled:
+        return 'cancelled';
     }
   }
 
@@ -189,9 +206,8 @@ class FoodOrder {
       serviceFee: (data['serviceFee'] as num?)?.toDouble() ?? 0,
       total: (data['total'] as num?)?.toDouble() ?? 0,
       status: parseOrderStatus(data['status'] as String?),
-      pickup: GeoPt.fromAny(data['pickup'] ?? const {'lat': 0.0, 'lng': 0.0}),
-      dropoff:
-          GeoPt.fromAny(data['dropoff'] ?? const {'lat': 0.0, 'lng': 0.0}),
+      pickup: GeoPt.fromAny(data['pickup']),
+      dropoff: GeoPt.fromAny(data['dropoff']),
       courierPos:
           data['courierPos'] == null ? null : GeoPt.fromAny(data['courierPos']),
       courierName: data['courierName'] as String?,

@@ -7,9 +7,16 @@ import '../models/restaurant.dart';
 /// Real-time stream of every dish across every restaurant. Drives the
 /// customer's vertical video feed. New dishes from the owner's "Add Dish"
 /// flow show up here within ~1 second (Firestore listener).
+///
+/// I1 fix: orderBy by document id + cap at 50 dishes so the feed has a
+/// stable, deterministic order. Without this, every `orderCount` increment
+/// would reshuffle the PageView and bump the customer off whatever they
+/// were watching.
 final dishFeedProvider = StreamProvider.autoDispose<List<Dish>>((ref) {
   return FirebaseFirestore.instance
       .collectionGroup('dishes')
+      .orderBy(FieldPath.documentId)
+      .limit(50)
       .snapshots()
       .map((s) => s.docs
           .map((d) => Dish.fromDoc(

@@ -12,7 +12,10 @@ class PricingBreakdown {
     required this.deliveryFee,
     required this.serviceFee,
     required this.total,
-  });
+  })  : assert(subtotal >= 0, 'subtotal must be non-negative'),
+        assert(deliveryFee >= 0, 'deliveryFee must be non-negative'),
+        assert(serviceFee >= 0, 'serviceFee must be non-negative'),
+        assert(total >= 0, 'total must be non-negative');
 
   static const empty = PricingBreakdown(
     subtotal: 0,

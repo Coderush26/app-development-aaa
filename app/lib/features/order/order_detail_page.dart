@@ -81,33 +81,39 @@ class _OrderDetailPageState extends ConsumerState<OrderDetailPage> {
           return _Body(order: o);
         },
       ),
-      bottomNavigationBar: order.whenOrNull(
-        data: (o) {
-          if (o == null) return null;
-          if (!o.status.canBeCancelledByCustomer) return null;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: OutlinedButton.icon(
-                onPressed: _cancelling ? null : _cancel,
-                icon: _cancelling
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.cancel_outlined),
-                label: const Text('Cancel order'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                  side: BorderSide(
-                      color: Theme.of(context).colorScheme.error),
-                ),
+      bottomNavigationBar: _bottomBar(order),
+    );
+  }
+
+  /// I11 fix: handle loading + error explicitly so the cancel button doesn't
+  /// silently disappear when the stream errors.
+  Widget? _bottomBar(AsyncValue<FoodOrder?> order) {
+    return order.when(
+      loading: () => null,
+      error: (_, _) => null,
+      data: (o) {
+        if (o == null || !o.status.canBeCancelledByCustomer) return null;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: OutlinedButton.icon(
+              onPressed: _cancelling ? null : _cancel,
+              icon: _cancelling
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cancel_outlined),
+              label: const Text('Cancel order'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                side: BorderSide(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

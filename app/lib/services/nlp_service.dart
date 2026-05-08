@@ -57,7 +57,22 @@ class NlpHit {
 class NlpResult {
   final NlpFilter filter;
   final List<NlpHit> results;
-  const NlpResult({required this.filter, required this.results});
+  final bool degraded;
+  final String? reason;
+  const NlpResult({
+    required this.filter,
+    required this.results,
+    required this.degraded,
+    this.reason,
+  });
+}
+
+/// Errors raised when the CF returns a payload we cannot interpret.
+class NlpResponseShapeException implements Exception {
+  final String message;
+  NlpResponseShapeException(this.message);
+  @override
+  String toString() => 'NlpResponseShapeException: $message';
 }
 
 class NlpService {
@@ -69,18 +84,34 @@ class NlpService {
         await _fns.httpsCallable('nlpSearch').call(<String, Object?>{
       'query': query,
     });
-    final data = Map<String, dynamic>.from(res.data as Map);
-    final filter = NlpFilter.fromMap(
-      Map<String, dynamic>.from(data['filter'] as Map),
-    );
-    final results = ((data['results'] as List?) ?? const [])
+    // I10 fix: validate the response shape rather than blindly casting.
+    final raw = res.data;
+    if (raw is! Map) {
+      throw NlpResponseShapeException('Expected Map at top level, got: ${raw.runtimeType}');
+    }
+    final data = Map<String, dynamic>.from(raw);
+    final filterRaw = data['filter'];
+    if (filterRaw is! Map) {
+      throw NlpResponseShapeException('Missing or non-Map "filter" field.');
+    }
+    final filter = NlpFilter.fromMap(Map<String, dynamic>.from(filterRaw));
+    final resultsRaw = data['results'];
+    if (resultsRaw is! List) {
+      throw NlpResponseShapeException('Missing or non-List "results" field.');
+    }
+    final results = resultsRaw
         .whereType<Map>()
         .map((m) => NlpHit(
               id: m['id'] as String? ?? '',
               restaurantId: m['restaurantId'] as String? ?? '',
             ))
-        .where((h) => h.id.isNotEmpty)
+        .where((h) => h.id.isNotEmpty && h.restaurantId.isNotEmpty)
         .toList(growable: false);
-    return NlpResult(filter: filter, results: results);
+    return NlpResult(
+      filter: filter,
+      results: results,
+      degraded: data['degraded'] == true,
+      reason: data['reason'] as String?,
+    );
   }
 }

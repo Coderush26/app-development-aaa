@@ -1,11 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/cart.dart';
 import '../models/dish.dart';
 import '../models/order_item.dart';
 import '../services/order_service.dart';
+import 'firebase_provider.dart';
 
 class CartNotifier extends Notifier<Cart> {
   @override
@@ -70,6 +70,7 @@ class CartNotifier extends Notifier<Cart> {
     } else {
       items[i] = items[i].copyWith(qty: items[i].qty - 1);
     }
+    // When the cart empties, drop the restaurant identity too.
     state = items.isEmpty ? Cart.empty() : state.copyWith(items: items);
   }
 
@@ -86,12 +87,8 @@ final cartProvider =
     NotifierProvider<CartNotifier, Cart>(CartNotifier.new);
 
 // ---------------------------------------------------------------------------
-// OrderService DI
+// OrderService DI (firebaseFunctionsProvider lives in firebase_provider.dart)
 // ---------------------------------------------------------------------------
-final firebaseFunctionsProvider = Provider<FirebaseFunctions>(
-  (_) => FirebaseFunctions.instanceFor(region: 'asia-south1'),
-);
-
 final orderServiceProvider = Provider<OrderService>(
   (ref) => OrderService(
     ref.watch(firebaseFunctionsProvider),

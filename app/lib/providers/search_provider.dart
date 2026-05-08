@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/dish.dart';
 import '../services/nlp_service.dart';
-import 'cart_provider.dart';
+import 'firebase_provider.dart';
 
 final nlpServiceProvider = Provider<NlpService>(
   (ref) => NlpService(ref.watch(firebaseFunctionsProvider)),
@@ -12,7 +12,14 @@ final nlpServiceProvider = Provider<NlpService>(
 class SearchPayload {
   final NlpFilter filter;
   final List<Dish> dishes;
-  const SearchPayload({required this.filter, required this.dishes});
+  final bool degraded;
+  final String? reason;
+  const SearchPayload({
+    required this.filter,
+    required this.dishes,
+    required this.degraded,
+    this.reason,
+  });
 }
 
 /// Family keyed by query string. Auto-disposes when nothing watches it.
@@ -22,7 +29,12 @@ final searchProvider =
     final svc = ref.watch(nlpServiceProvider);
     final result = await svc.search(query);
     if (result.results.isEmpty) {
-      return SearchPayload(filter: result.filter, dishes: const []);
+      return SearchPayload(
+        filter: result.filter,
+        dishes: const [],
+        degraded: result.degraded,
+        reason: result.reason,
+      );
     }
     final db = FirebaseFirestore.instance;
     // Fan-out doc reads in parallel; small N (<= 30 results capped server-side).
@@ -34,6 +46,11 @@ final searchProvider =
         .where((s) => s.exists)
         .map((s) => Dish.fromDoc(s))
         .toList(growable: false);
-    return SearchPayload(filter: result.filter, dishes: dishes);
+    return SearchPayload(
+      filter: result.filter,
+      dishes: dishes,
+      degraded: result.degraded,
+      reason: result.reason,
+    );
   },
 );

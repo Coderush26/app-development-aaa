@@ -6,6 +6,14 @@
  *
  * Gemini key is stored as a Cloud Functions secret. Set it via:
  *   firebase functions:secrets:set GEMINI_KEY
+ *
+ * Response shape (B2 fix exposes degraded flag so the UI can warn):
+ *   {
+ *     filter:   { ...structured filter... },
+ *     results:  [{ id, restaurantId }, ...],
+ *     degraded: boolean,        // true means we fell back to regex extractor
+ *     reason?:  string          // why Gemini was skipped (only when degraded)
+ *   }
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
@@ -47,7 +55,16 @@ interface Filter {
   free_text: string | null;
 }
 
+interface ExtractOutcome {
+  filter: Filter;
+  degraded: boolean;
+  reason?: string;
+}
+
 const POPULAR_THRESHOLD = 50;
+const MAX_QUERY_LEN = 200;
+const MAX_DISH_SCAN = 500;
+const MAX_RESULTS = 30;
 
 function fallbackFilter(query: string): Filter {
   const q = query.toLowerCase();
@@ -69,11 +86,26 @@ function fallbackFilter(query: string): Filter {
   };
 }
 
-async function extractFilter(query: string): Promise<Filter> {
+function isFilterShape(x: unknown): x is Filter {
+  if (!x || typeof x !== "object") return false;
+  const o = x as Record<string, unknown>;
+  return (
+    (o.cuisine === null || typeof o.cuisine === "string") &&
+    Array.isArray(o.dietary) &&
+    (o.price_max === null || typeof o.price_max === "number") &&
+    (o.price_min === null || typeof o.price_min === "number") &&
+    (o.spicy === null || typeof o.spicy === "boolean") &&
+    (o.popular === null || typeof o.popular === "boolean") &&
+    (o.near_me === null || typeof o.near_me === "boolean") &&
+    (o.free_text === null || typeof o.free_text === "string")
+  );
+}
+
+async function extractFilter(query: string): Promise<ExtractOutcome> {
   const key = GEMINI_KEY.value();
   if (!key) {
-    console.warn("GEMINI_KEY secret missing; using fallback filter.");
-    return fallbackFilter(query);
+    console.warn("nlpSearch: GEMINI_KEY missing, falling back to regex.");
+    return { filter: fallbackFilter(query), degraded: true, reason: "secret-missing" };
   }
   try {
     const genAI = new GoogleGenerativeAI(key);
@@ -84,10 +116,19 @@ async function extractFilter(query: string): Promise<Filter> {
     });
     const r = await model.generateContent(`Q: "${query}"\nA:`);
     const text = r.response.text();
-    return JSON.parse(text) as Filter;
+    const parsed = JSON.parse(text);
+    if (!isFilterShape(parsed)) {
+      console.error("nlpSearch: Gemini returned malformed filter shape", parsed);
+      return { filter: fallbackFilter(query), degraded: true, reason: "bad-shape" };
+    }
+    return { filter: parsed, degraded: false };
   } catch (e) {
-    console.error("Gemini extraction failed, using fallback:", e);
-    return fallbackFilter(query);
+    console.error("nlpSearch: Gemini call failed", e);
+    return {
+      filter: fallbackFilter(query),
+      degraded: true,
+      reason: e instanceof Error ? e.message : "gemini-error",
+    };
   }
 }
 
@@ -115,24 +156,32 @@ function applyFilter(dishes: any[], f: Filter): any[] {
 export const nlpSearch = onCall<{ query: string }>(
   { secrets: [GEMINI_KEY] },
   async (req) => {
+    if (!req.auth) throw new HttpsError("unauthenticated", "Sign in required.");
     const q = (req.data?.query ?? "").trim();
     if (!q) throw new HttpsError("invalid-argument", "Empty query.");
-    if (q.length > 200) throw new HttpsError("invalid-argument", "Query too long.");
+    if (q.length > MAX_QUERY_LEN) {
+      throw new HttpsError("invalid-argument", `Query too long (max ${MAX_QUERY_LEN}).`);
+    }
 
-    const filter = await extractFilter(q);
+    const outcome = await extractFilter(q);
 
     const db = getFirestore();
-    const allDishes = await db.collectionGroup("dishes").limit(500).get();
+    const allDishes = await db.collectionGroup("dishes").limit(MAX_DISH_SCAN).get();
     const dishes = allDishes.docs.map((d) => ({
       id: d.id,
       restaurantId: d.ref.parent.parent!.id,
       ...d.data(),
     }));
 
-    const matched = applyFilter(dishes, filter);
+    const matched = applyFilter(dishes, outcome.filter);
     return {
-      filter,
-      results: matched.slice(0, 30).map((m) => ({ id: m.id, restaurantId: m.restaurantId })),
+      filter: outcome.filter,
+      degraded: outcome.degraded,
+      ...(outcome.reason ? { reason: outcome.reason } : {}),
+      results: matched.slice(0, MAX_RESULTS).map((m) => ({
+        id: m.id,
+        restaurantId: m.restaurantId,
+      })),
     };
-  }
+  },
 );

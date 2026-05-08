@@ -197,6 +197,7 @@ class _ResultsList extends StatelessWidget {
     final chips = payload.filter.chipLabels;
     return Column(
       children: [
+        if (payload.degraded) const _DegradedBanner(),
         if (chips.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -224,6 +225,44 @@ class _ResultsList extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// B2 fix: surface to the user when the LLM call failed and we fell back
+/// to a regex extractor. Without this banner the headline "AI search"
+/// feature could quietly degrade with no signal.
+class _DegradedBanner extends StatelessWidget {
+  const _DegradedBanner();
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFC7780B).withValues(alpha: 0.12),
+        border: Border.all(
+            color: const Color(0xFFC7780B).withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline,
+              color: Color(0xFFC7780B), size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'AI is unavailable — showing keyword matches.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

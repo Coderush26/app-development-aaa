@@ -28,6 +28,8 @@ class Dish {
   });
 
   /// Pure-map factory so tests don't need to mock Firestore.
+  /// M7 fix: parent path wins over `data['restaurantId']` so a doc that's
+  /// been duplicated between restaurants can't misattribute itself.
   factory Dish.fromMap({
     required String id,
     required String restaurantId,
@@ -35,8 +37,9 @@ class Dish {
   }) {
     return Dish(
       id: id,
-      restaurantId: (data['restaurantId'] as String?) ??
-          (restaurantId.isNotEmpty ? restaurantId : ''),
+      restaurantId: restaurantId.isNotEmpty
+          ? restaurantId
+          : (data['restaurantId'] as String? ?? ''),
       name: data['name'] as String? ?? 'Untitled',
       description: data['description'] as String? ?? '',
       price: (data['price'] as num?)?.toDouble() ?? 0,
@@ -53,11 +56,10 @@ class Dish {
 
   factory Dish.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
-    final restaurantId =
-        (data['restaurantId'] as String?) ?? doc.reference.parent.parent?.id ?? '';
+    final parentRid = doc.reference.parent.parent?.id ?? '';
     return Dish.fromMap(
       id: doc.id,
-      restaurantId: restaurantId,
+      restaurantId: parentRid,
       data: data,
     );
   }

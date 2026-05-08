@@ -1,0 +1,48 @@
+name: food_app
+description: "Code Rush 2026 - Food Discovery, Real-Time Ordering & Last-Mile Delivery"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # Firebase
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  cloud_firestore: ^5.4.4
+  firebase_storage: ^12.3.4
+  cloud_functions: ^5.1.3
+  firebase_messaging: ^15.1.3
+
+  # Media
+  video_player: ^2.9.2
+  cached_network_image: ^3.4.1
+  visibility_detector: ^0.4.0+2
+
+  # Map
+  google_maps_flutter: ^2.9.0
+  geolocator: ^13.0.1
+
+  # State + UX
+  flutter_riverpod: ^2.5.1
+  go_router: ^14.6.1
+  intl: ^0.19.0
+
+  # Misc
+  uuid: ^4.5.1
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/

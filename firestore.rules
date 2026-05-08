@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(uid())).data; }
+    function isOwner() { return isSignedIn() && userDoc().role == 'owner'; }
+    function isCustomer() { return isSignedIn() && userDoc().role == 'customer'; }
+
+    // -------- users --------
+    match /users/{userId} {
+      // Own profile read; client can create their own user doc once at signup if you choose
+      allow read: if isSignedIn() && uid() == userId;
+      // Updates to addresses + fcmToken allowed; role is immutable from client
+      allow update: if isSignedIn() && uid() == userId
+                    && !('role' in request.resource.data.diff(resource.data).affectedKeys());
+      // Creation/deletion only via admin SDK (Cloud Functions)
+      allow create, delete: if false;
+    }
+
+    // -------- restaurants --------
+    match /restaurants/{rid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+
+      match /dishes/{did} {
+        allow read: if isSignedIn();
+        // Owner of THIS restaurant can write dishes (server keeps authoritative copies for menu management).
+        // Cloud Functions will also write via admin SDK.
+        allow create, update, delete: if isSignedIn()
+          && get(/databases/$(database)/documents/restaurants/$(rid)).data.ownerId == uid();
+      }
+
+      match /reviews/{revId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn();
+        allow update, delete: if false;
+      }
+    }
+
+    // -------- couriers (seed data) --------
+    match /couriers/{cid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // -------- orders --------
+    match /orders/{oid} {
+      // Read: customer who placed it, OR owner of the restaurant
+      allow read: if isSignedIn() && (
+        resource.data.customerId == uid() ||
+        get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.ownerId == uid()
+      );
+      // ALL mutations go through Cloud Functions (admin SDK bypasses these rules).
+      allow create, update, delete: if false;
+    }
+
+    // -------- promos (bonus) --------
+    match /promos/{code} {
+      allow read: if false;   // Cloud Functions only
+      allow write: if false;
+    }
+  }
+}

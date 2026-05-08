@@ -12,14 +12,22 @@ import '../profile/customer_profile_page.dart';
 import '../search/search_page.dart';
 import 'feed_page.dart';
 
+/// Order ids the user has swiped away from the active-order banner this
+/// session. Resets when the app restarts.
+final _bannerDismissedProvider =
+    StateProvider<Set<String>>((_) => <String>{});
+
 class CustomerHomePage extends ConsumerWidget {
   const CustomerHomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cartCount = ref.watch(cartProvider.select((c) => c.totalQty));
-    final activeOrders = ref.watch(customerActiveOrdersProvider).asData?.value ??
+    final allActive = ref.watch(customerActiveOrdersProvider).asData?.value ??
         const <FoodOrder>[];
+    final dismissed = ref.watch(_bannerDismissedProvider);
+    final activeOrders =
+        allActive.where((o) => !dismissed.contains(o.id)).toList();
     return Scaffold(
       backgroundColor: Colors.black,
       extendBodyBehindAppBar: true,
@@ -71,7 +79,7 @@ class CustomerHomePage extends ConsumerWidget {
               ),
             ),
           ),
-          // Active-order banner
+          // Active-order banner — swipe horizontally to dismiss.
           if (activeOrders.isNotEmpty)
             Positioned(
               left: 16,
@@ -79,7 +87,16 @@ class CustomerHomePage extends ConsumerWidget {
               bottom: 16,
               child: SafeArea(
                 top: false,
-                child: _ActiveOrderBanner(order: activeOrders.first),
+                child: Dismissible(
+                  key: ValueKey('banner-${activeOrders.first.id}'),
+                  direction: DismissDirection.horizontal,
+                  onDismissed: (_) {
+                    ref
+                        .read(_bannerDismissedProvider.notifier)
+                        .update((s) => {...s, activeOrders.first.id});
+                  },
+                  child: _ActiveOrderBanner(order: activeOrders.first),
+                ),
               ),
             ),
         ],

@@ -15,3 +15,4 @@ export { cancelOrder } from "./cancelOrder";
 export { courierTick } from "./courierTick";
 export { nlpSearch } from "./nlpSearch";
 export { createUserProfile } from "./createUserProfile";
+export { onOrderStatusChange } from "./onOrderStatusChange";

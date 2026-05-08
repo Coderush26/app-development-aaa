@@ -9,6 +9,7 @@ import 'features/feed/customer_home_page.dart';
 import 'features/owner/owner_home_page.dart';
 import 'models/app_user.dart';
 import 'providers/auth_provider.dart';
+import 'providers/fcm_provider.dart';
 import 'widgets/error_view.dart';
 
 class App extends StatelessWidget {
@@ -40,6 +41,9 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep the FCM token registered while signed in. The provider observes
+    // authStateProvider internally, so this is a one-line side-effect.
+    ref.watch(fcmRegistrarProvider);
     final auth = ref.watch(authStateProvider);
 
     return auth.when(

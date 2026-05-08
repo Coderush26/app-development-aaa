@@ -1,126 +1,64 @@
 rules_version = '2';
-
-// ----------------------------------------------------------------
-//  Spark-plan architecture: state machine enforced ENTIRELY here.
-//  No Cloud Functions are involved in any client write path.
-//  Clients call Firestore directly; these rules are the gate.
-// ----------------------------------------------------------------
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signed()  { return request.auth != null; }
-    function uid()     { return request.auth.uid; }
-    function me()      { return get(/databases/$(database)/documents/users/$(uid())).data; }
-    function isOwnerOf(rid) {
-      return signed() && me().role == 'owner' && me().restaurantId == rid;
-    }
-    function isCustomer() { return signed() && me().role == 'customer'; }
+    function isSignedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(uid())).data; }
+    function isOwner() { return isSignedIn() && userDoc().role == 'owner'; }
+    function isCustomer() { return isSignedIn() && userDoc().role == 'customer'; }
 
-    // ============ users ============
+    // -------- users --------
     match /users/{userId} {
-      allow read:   if signed() && uid() == userId;
-      // Profile update allowed; role + restaurantId are immutable from client.
-      allow update: if signed() && uid() == userId
-                    && !('role' in request.resource.data.diff(resource.data).affectedKeys())
-                    && !('restaurantId' in request.resource.data.diff(resource.data).affectedKeys());
-      // Creation handled by the seed script (admin SDK) only.
+      // Own profile read; client can create their own user doc once at signup if you choose
+      allow read: if isSignedIn() && uid() == userId;
+      // Updates to addresses + fcmToken allowed; role is immutable from client
+      allow update: if isSignedIn() && uid() == userId
+                    && !('role' in request.resource.data.diff(resource.data).affectedKeys());
+      // Creation/deletion only via admin SDK (Cloud Functions)
       allow create, delete: if false;
     }
 
-    // ============ restaurants ============
+    // -------- restaurants --------
     match /restaurants/{rid} {
-      allow read:  if signed();
+      allow read: if isSignedIn();
       allow write: if false;
 
-      // ---- dishes (subcollection) ----
       match /dishes/{did} {
-        allow read:                 if signed();
-        allow create, update, delete: if isOwnerOf(rid);
+        allow read: if isSignedIn();
+        // Owner of THIS restaurant can write dishes (server keeps authoritative copies for menu management).
+        // Cloud Functions will also write via admin SDK.
+        allow create, update, delete: if isSignedIn()
+          && get(/databases/$(database)/documents/restaurants/$(rid)).data.ownerId == uid();
       }
 
-      // ---- reviews (bonus; pure-client) ----
       match /reviews/{revId} {
-        allow read:   if signed();
-        allow create: if signed();
+        allow read: if isSignedIn();
+        allow create: if isSignedIn();
         allow update, delete: if false;
       }
     }
 
-    // ============ couriers (seed-only) ============
+    // -------- couriers (seed data) --------
     match /couriers/{cid} {
-      allow read:  if signed();
+      allow read: if isSignedIn();
       allow write: if false;
     }
 
-    // ============ orders ============
+    // -------- orders --------
     match /orders/{oid} {
-      function ownerOfThis()    { return isOwnerOf(resource.data.restaurantId); }
-      function customerOfThis() { return signed() && resource.data.customerId == uid(); }
-      function changed()        { return request.resource.data.diff(resource.data).affectedKeys(); }
-      function nextIs(s)        { return request.resource.data.status == s; }
-
-      allow read: if customerOfThis() || ownerOfThis();
-
-      // CREATE: only the customer can place their own pending order.
-      // We require all canonical fields are present and self-consistent.
-      allow create: if signed()
-        && isCustomer()
-        && request.resource.data.customerId == uid()
-        && request.resource.data.status == 'pending'
-        && request.resource.data.keys().hasAll([
-             'customerId','restaurantId','items','status',
-             'pickup','dropoff',
-             'subtotal','deliveryFee','serviceFee','total',
-             'createdAt','simSpeedMps'
-           ])
-        // Fees must match the public contract.
-        && request.resource.data.deliveryFee == 50
-        && request.resource.data.subtotal > 0
-        && request.resource.data.total ==
-             request.resource.data.subtotal +
-             request.resource.data.deliveryFee +
-             request.resource.data.serviceFee;
-
-      // UPDATE: every transition is enumerated. Anything else is rejected.
-      allow update: if (
-        // ----- Owner: advance one step -----
-        ownerOfThis() && (
-            (resource.data.status == 'pending'    && nextIs('confirmed')         && changed().hasOnly(['status','updatedAt']))
-         || (resource.data.status == 'confirmed'  && nextIs('preparing')         && changed().hasOnly(['status','updatedAt']))
-         || (resource.data.status == 'preparing'  && nextIs('ready')             && changed().hasOnly(['status','updatedAt']))
-         || (resource.data.status == 'ready'      && nextIs('out_for_delivery')
-              && changed().hasOnly([
-                  'status','updatedAt',
-                  'dispatchedAt','courierPos','courierName','courierVehicle','simSpeedMps'
-                ]))
-         // ----- Owner cancels pre-out_for_delivery -----
-         || (resource.data.status in ['pending','confirmed','preparing','ready']
-              && nextIs('cancelled')
-              && changed().hasOnly(['status','updatedAt','cancelledBy']))
-        )
-      ) || (
-        // ----- Customer cancels own pending order -----
-        customerOfThis()
-          && resource.data.status == 'pending'
-          && nextIs('cancelled')
-          && changed().hasOnly(['status','updatedAt','cancelledBy'])
-      ) || (
-        // ----- Mark delivered: either party can trigger once OFD -----
-        // (Client checks "courier has arrived" before issuing this write.
-        //  No Cloud Function needed because the trip is deterministic in time.)
-        (customerOfThis() || ownerOfThis())
-          && resource.data.status == 'out_for_delivery'
-          && nextIs('delivered')
-          && changed().hasOnly(['status','updatedAt','deliveredAt','courierPos'])
+      // Read: customer who placed it, OR owner of the restaurant
+      allow read: if isSignedIn() && (
+        resource.data.customerId == uid() ||
+        get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.ownerId == uid()
       );
-
-      allow delete: if false;
+      // ALL mutations go through Cloud Functions (admin SDK bypasses these rules).
+      allow create, update, delete: if false;
     }
 
-    // ============ promos (bonus) ============
+    // -------- promos (bonus) --------
     match /promos/{code} {
-      allow read:  if signed();
+      allow read: if false;   // Cloud Functions only
       allow write: if false;
     }
   }

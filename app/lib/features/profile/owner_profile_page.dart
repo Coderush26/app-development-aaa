@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/snackbar.dart';
 import '../../models/restaurant.dart';
+import '../../models/review.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
+import '../../providers/reviews_provider.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
 import 'address_picker_page.dart';
@@ -106,6 +108,12 @@ class OwnerProfilePage extends ConsumerWidget {
                           ),
                         ),
                 ),
+                const SizedBox(height: 12),
+                if (rest != null)
+                  _Section(
+                    title: 'Customer ratings',
+                    child: _OwnerRatings(restaurantId: rest.id),
+                  ),
                 const SizedBox(height: 24),
                 OutlinedButton.icon(
                   onPressed: () =>
@@ -155,6 +163,149 @@ class _Section extends StatelessWidget {
           child: child,
         ),
       ],
+    );
+  }
+}
+
+class _OwnerRatings extends ConsumerWidget {
+  final String restaurantId;
+  const _OwnerRatings({required this.restaurantId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final summary = ref.watch(restaurantRatingProvider(restaurantId));
+    final reviewsAsync = ref.watch(restaurantReviewsProvider(restaurantId));
+    final reviews = reviewsAsync.asData?.value ?? const <Review>[];
+
+    if (summary.count == 0) {
+      return Row(
+        children: [
+          Icon(Icons.star_outline_rounded, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'No ratings yet',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Customers rate the restaurant after delivery.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.star_rounded, color: Color(0xFFFFB830), size: 28),
+            const SizedBox(width: 6),
+            Text(
+              summary.average.toStringAsFixed(1),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '· ${summary.count} review${summary.count == 1 ? "" : "s"}',
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        for (final r in reviews.take(5)) _OwnerReviewCard(review: r),
+      ],
+    );
+  }
+}
+
+class _OwnerReviewCard extends StatelessWidget {
+  final Review review;
+  const _OwnerReviewCard({required this.review});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border.all(color: scheme.outline),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 12,
+                backgroundColor: scheme.primaryContainer,
+                child: Text(
+                  review.customerName.isNotEmpty
+                      ? review.customerName[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
+                    color: scheme.onPrimaryContainer,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                review.customerName,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              for (int i = 1; i <= 5; i++)
+                Icon(
+                  i <= review.rating
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  size: 13,
+                  color: i <= review.rating
+                      ? const Color(0xFFFFB830)
+                      : scheme.outline,
+                ),
+            ],
+          ),
+          if (review.comment.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              review.comment,
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurface,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

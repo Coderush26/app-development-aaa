@@ -5,7 +5,6 @@ import '../../core/constants.dart';
 import '../../models/order.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/order_provider.dart';
-import '../../widgets/status_badge.dart';
 import '../cart/cart_page.dart';
 import '../order/customer_orders_page.dart';
 import '../order/order_detail_page.dart';
@@ -213,13 +212,51 @@ class _ActiveOrderBanner extends StatelessWidget {
   final FoodOrder order;
   const _ActiveOrderBanner({required this.order});
 
+  Color _statusAccent() {
+    switch (order.status) {
+      case OrderStatus.pending:
+        return StatusColor.pending;
+      case OrderStatus.confirmed:
+        return StatusColor.confirmed;
+      case OrderStatus.preparing:
+        return StatusColor.preparing;
+      case OrderStatus.ready:
+        return StatusColor.ready;
+      case OrderStatus.outForDelivery:
+        return StatusColor.outForDelivery;
+      case OrderStatus.delivered:
+        return StatusColor.delivered;
+      case OrderStatus.cancelled:
+        return StatusColor.cancelled;
+    }
+  }
+
+  IconData _statusIcon() {
+    switch (order.status) {
+      case OrderStatus.pending:
+        return Icons.hourglass_empty_rounded;
+      case OrderStatus.confirmed:
+        return Icons.check_circle_outline_rounded;
+      case OrderStatus.preparing:
+        return Icons.restaurant_menu_rounded;
+      case OrderStatus.ready:
+        return Icons.shopping_bag_outlined;
+      case OrderStatus.outForDelivery:
+        return Icons.local_shipping_outlined;
+      case OrderStatus.delivered:
+        return Icons.check_rounded;
+      case OrderStatus.cancelled:
+        return Icons.cancel_outlined;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final accent = _statusAccent();
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => OrderDetailPage(orderId: order.id),
@@ -228,44 +265,67 @@ class _ActiveOrderBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Brand.bgElevated,
+                accent.withValues(alpha: 0.18),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.2),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 16,
+                color: accent.withValues(alpha: 0.25),
+                blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: scheme.primaryContainer,
-                child: Icon(Icons.local_shipping_outlined,
-                    color: scheme.onPrimaryContainer, size: 18),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: accent, width: 1.4),
+                ),
+                child: Icon(_statusIcon(), color: accent, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Tracking your order',
+                    Text(
+                      order.status.label.toUpperCase(),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.4,
+                        letterSpacing: 0.6,
+                        color: accent,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    StatusBadge(status: order.status, size: 10),
+                    Text(
+                      order.restaurantName ?? 'Tracking your order',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Brand.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_rounded),
+              Icon(Icons.arrow_forward_rounded, color: accent),
             ],
           ),
         ),

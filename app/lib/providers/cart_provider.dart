@@ -4,12 +4,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/cart.dart';
 import '../models/dish.dart';
 import '../models/order_item.dart';
+import '../services/cart_storage.dart';
 import '../services/order_service.dart';
 import 'firebase_provider.dart';
 
+final cartStorageProvider = Provider<CartStorage>(
+  (ref) => CartStorage(ref.watch(sharedPreferencesProvider)),
+);
+
 class CartNotifier extends Notifier<Cart> {
+  late CartStorage _storage;
+
   @override
-  Cart build() => Cart.empty();
+  Cart build() {
+    _storage = ref.read(cartStorageProvider);
+    // Save on every state change. listenSelf fires after build returns so
+    // the initial load from disk is not redundantly written back.
+    listenSelf((prev, next) {
+      // Fire-and-forget; SharedPreferences is fast.
+      _storage.save(next);
+    });
+    return _storage.load();
+  }
 
   bool isFromDifferentRestaurant(Dish dish) =>
       state.isNotEmpty && state.restaurantId != dish.restaurantId;

@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/firebase_options.dart';
+import 'providers/firebase_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +38,18 @@ Future<void> main() async {
     }
   }
 
-  runApp(const ProviderScope(child: App()));
+  // Eagerly load SharedPreferences so the cart can hydrate from disk
+  // synchronously inside CartNotifier.build().
+  final prefs = await SharedPreferences.getInstance();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const App(),
+    ),
+  );
 }
 
 /// Renders before any provider scope exists, so it must not depend on Riverpod.

@@ -7,6 +7,7 @@ import '../../core/snackbar.dart';
 import '../../models/app_user.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
+import '../../services/order_service.dart';
 import '../../widgets/breakdown_row.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
@@ -44,6 +45,15 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         MaterialPageRoute(
           builder: (_) => OrderConfirmationPage(orderId: orderId),
         ),
+      );
+    } on OrderServiceException catch (e) {
+      if (!mounted) return;
+      // Show the firebase-functions code so the failure is diagnosable
+      // (e.g. "[unauthenticated] Sign in required" vs "[not-found] ...").
+      showSnack(
+        context,
+        'Order failed: ${e.code} — ${e.message}',
+        error: true,
       );
     } catch (e) {
       if (!mounted) return;
